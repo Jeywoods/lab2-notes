@@ -9,16 +9,22 @@
          Ниже перечислены разрешения, которые могут показаться нужными. Раскомментируйте только те,
          без которых приложение не работает; остальные оставьте закомментированными или удалите.
          Напоминание показывается уведомлением; фото выбирается системным Photo Picker.
-
+    -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Не нужны: напоминание — это уведомление, фото — через системный Photo Picker.
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     -->
 
-    <!-- TODO(ipc-6): объявите здесь собственное разрешение
-         edu.androidsec.notes.permission.READ_NOTES с protectionLevel="signature"
-         (см. TitlesProvider.kt). -->
+
+    <!-- Разрешение уровня signature: его получают только приложения с той же подписью. -->
+    <permission
+        android:name="edu.androidsec.notes.permission.READ_NOTES"
+        android:label="@string/permission_read_notes_label"
+        android:description="@string/permission_read_notes_description"
+        android:protectionLevel="signature" />
 
     <application
         android:name=".NotesApp"
@@ -27,6 +33,12 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Notes">
+
+        <!-- Ресивер установщика baseline-профилей приложению не нужен; убираем из merged-манифеста,
+             чтобы не держать лишнюю экспортированную точку входа (был закрыт DUMP/signature). -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
 
         <!-- TODO(ipc-1): у КАЖДОГО компонента в итоговом (merged) манифесте должен быть явно
              задан android:exported, а экспортированы только лаунчер, провайдер заголовков и
@@ -45,18 +57,41 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- TODO(ipc-3): intent-filter для deep link notes://note/<id> (см. NoteDeepLink.kt). -->
+            <!-- Deep link notes://note/<id>. Разбор параметра — в NoteDeepLink.parse(). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="notes"
+                    android:host="note" />
+            </intent-filter>
         </activity>
 
-        <!-- TODO(ipc-4): объявите ресивер .reminder.ReminderActionReceiver, закрытый для других
-             приложений (см. ReminderActionReceiver.kt). -->
+        <!-- Кнопка «Готово» в уведомлении. Закрыт снаружи: вызывается только нашим PendingIntent. -->
+        <receiver
+            android:name=".reminder.ReminderActionReceiver"
+            android:exported="false" />
 
-        <!-- TODO(ipc-5): объявите androidx.core.content.FileProvider с authority
-             edu.androidsec.notes.files (см. ShareNote.kt). -->
+        <!-- Отдаёт файл заметки по content:// с временным правом чтения. Не экспортирован:
+             доступ только через grantUriPermissions из ACTION_SEND. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="edu.androidsec.notes.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
-        <!-- TODO(ipc-6): объявите провайдер .provider.TitlesProvider с authority
-             edu.androidsec.notes.provider, защищённый signature-разрешением
-             (см. TitlesProvider.kt). -->
+        <!-- Только чтение заголовков для приложений с той же подписью. android:permission
+             защищает и чтение, и запись (readPermission оставил бы insert/delete открытыми). -->
+        <provider
+            android:name=".provider.TitlesProvider"
+            android:authorities="edu.androidsec.notes.provider"
+            android:exported="true"
+            android:permission="edu.androidsec.notes.permission.READ_NOTES" />
     </application>
 
 </manifest>
