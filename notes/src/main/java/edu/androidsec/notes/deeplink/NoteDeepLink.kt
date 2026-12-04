@@ -43,6 +43,20 @@ object NoteDeepLink {
     fun uriFor(noteId: Long): Uri = "$SCHEME://$HOST/$noteId".toUri()
 
     fun parse(intent: Intent?): IncomingNote {
-        return IncomingNote.None
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return IncomingNote.None
+        val data = intent.data ?: return IncomingNote.None
+
+        // Чужая ссылка (другая схема/хост) — это не наш deep link, обычный запуск.
+        if (!data.scheme.equals(SCHEME, ignoreCase = true) ||
+            !data.host.equals(HOST, ignoreCase = true)
+        ) {
+            return IncomingNote.None
+        }
+
+        // Ровно один сегмент пути, положительный Long. Всё остальное — недоверенный ввод.
+        val segments = data.pathSegments
+        if (segments.size != 1) return IncomingNote.Invalid
+        val id = segments[0].toLongOrNull()
+        return if (id != null && id > 0L) IncomingNote.Open(id) else IncomingNote.Invalid
     }
 }
