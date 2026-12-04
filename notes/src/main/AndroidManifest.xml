@@ -66,6 +66,18 @@
                     android:scheme="notes"
                     android:host="note" />
             </intent-filter>
+
+            <!-- App Link https://jeywoods.github.io/note/<id>. autoVerify заставляет систему
+                 сверить домен с https://jeywoods.github.io/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="jeywoods.github.io"
+                    android:pathPrefix="/note/" />
+            </intent-filter>
         </activity>
 
         <!-- Кнопка «Готово» в уведомлении. Закрыт снаружи: вызывается только нашим PendingIntent. -->

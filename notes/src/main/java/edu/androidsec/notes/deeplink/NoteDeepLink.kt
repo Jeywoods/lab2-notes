@@ -33,11 +33,16 @@ sealed interface IncomingNote {
  * Проверка: `adb shell am start -a android.intent.action.VIEW -d notes://note/1`,
  * затем то же с `999999`, `abc` и пустым id; в logcat не должно быть `FATAL EXCEPTION`.
  *
- * Сейчас это заглушка: любой интент считается обычным запуском.
+ * Дополнительно поддерживается App Link `https://jeywoods.github.io/note/<id>`; домен
+ * проверяется системой по `assetlinks.json`, а параметр — тем же кодом ниже.
  */
 object NoteDeepLink {
     const val SCHEME = "notes"
     const val HOST = "note"
+
+    /** Домен App Link: должен совпадать с `android:host` и с `assetlinks.json`. */
+    const val WEB_HOST = "jeywoods.github.io"
+    private const val WEB_PATH = "note"
 
     /** Ссылка на заметку в фиксированном формате `notes://note/<id>`. */
     fun uriFor(noteId: Long): Uri = "$SCHEME://$HOST/$noteId".toUri()
@@ -46,17 +51,30 @@ object NoteDeepLink {
         if (intent == null || intent.action != Intent.ACTION_VIEW) return IncomingNote.None
         val data = intent.data ?: return IncomingNote.None
 
-        // Чужая ссылка (другая схема/хост) — это не наш deep link, обычный запуск.
-        if (!data.scheme.equals(SCHEME, ignoreCase = true) ||
-            !data.host.equals(HOST, ignoreCase = true)
-        ) {
-            return IncomingNote.None
+        val scheme = data.scheme?.lowercase() ?: return IncomingNote.None
+        val host = data.host?.lowercase() ?: return IncomingNote.None
+
+        val idPart = when {
+            // Кастомная схема: notes://note/<id> — ровно один сегмент пути.
+            scheme == SCHEME && host == HOST -> {
+                val segments = data.pathSegments
+                if (segments.size != 1) return IncomingNote.Invalid
+                segments[0]
+            }
+            // App Link: https://jeywoods.github.io/note/<id> — сегменты note и id.
+            scheme == "https" && host == WEB_HOST -> {
+                val segments = data.pathSegments
+                // Это обычная страница сайта, а не ссылка на заметку.
+                if (segments.firstOrNull() != WEB_PATH) return IncomingNote.None
+                if (segments.size != 2) return IncomingNote.Invalid
+                segments[1]
+            }
+            // Чужая ссылка (другая схема/хост) — обычный запуск.
+            else -> return IncomingNote.None
         }
 
-        // Ровно один сегмент пути, положительный Long. Всё остальное — недоверенный ввод.
-        val segments = data.pathSegments
-        if (segments.size != 1) return IncomingNote.Invalid
-        val id = segments[0].toLongOrNull()
+        // Положительный Long. Всё остальное — недоверенный ввод.
+        val id = idPart.toLongOrNull()
         return if (id != null && id > 0L) IncomingNote.Open(id) else IncomingNote.Invalid
     }
 }
