@@ -278,6 +278,92 @@ $ bash scripts/check.sh all
 ИТОГО: PASS=18 FAIL=0
 ```
 
+## Бонус: App Links
+
+Ссылка `https://jeywoods.github.io/note/<id>` открывает ту же заметку, что и
+`notes://note/<id>`. Домен проверяется системой: при установке Android скачивает
+`https://jeywoods.github.io/.well-known/assetlinks.json` и сверяет имя пакета и подпись APK.
+
+### Файл `assetlinks.json`
+
+Он лежит в отдельном репозитории `Jeywoods.github.io`, потому что по спецификации файл
+должен находиться в корне домена, а не в подкаталоге проекта. В корне этого репозитория
+обязателен пустой `.nojekyll`: иначе GitHub Pages прогоняет сайт через Jekyll и выбрасывает
+каталог `.well-known`, потому что его имя начинается с точки.
+
+```json
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "edu.androidsec.notes",
+      "sha256_cert_fingerprints": [
+        "9A:3C:CF:53:4D:7F:7C:F3:FD:1F:C1:0D:4E:BE:12:C7:6D:93:0D:72:A3:A0:2C:C9:1D:B4:F9:CE:84:95:0E:50"
+      ]
+    }
+  }
+]
+```
+
+Это отпечаток debug-ключа (`~/.android/debug.keystore`). Если собрать приложение на другой
+машине, отпечаток будет другим: его нужно заменить в `assetlinks.json` и повторить
+`adb shell pm verify-app-links --re-verify edu.androidsec.notes`.
+
+### Публикация
+
+```bash
+$ curl -s -D - -o NUL https://jeywoods.github.io/.well-known/assetlinks.json
+HTTP/1.1 200 OK
+Content-Length: 328
+Content-Type: application/json; charset=utf-8
+Last-Modified: Fri, 04 Dec 2026 14:07:06 GMT
+```
+
+### Верификация на устройстве
+
+```bash
+$ adb shell pm get-app-links edu.androidsec.notes
+  edu.androidsec.notes:
+    ID: 983fc8e5-2652-4dc6-8304-db16e094b4bc
+    Signatures: [9A:3C:CF:53:4D:7F:7C:F3:FD:1F:C1:0D:4E:BE:12:C7:6D:93:0D:72:A3:A0:2C:C9:1D:B4:F9:CE:84:95:0E:50]
+    Domain verification state:
+      jeywoods.github.io: verified
+```
+
+### Проверка ссылки
+
+```bash
+$ adb shell am start -W -a android.intent.action.VIEW \
+    -c android.intent.category.BROWSABLE -d https://jeywoods.github.io/note/1
+Starting: Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE] dat=https://jeywoods.github.io/... }
+Status: ok
+LaunchState: COLD
+Activity: edu.androidsec.notes/.MainActivity
+```
+
+В редакторе открывается заметка «Подготовиться к защите ЛР2». Ссылка
+`https://jeywoods.github.io/note/999999` показывает «Заметка не найдена», а
+`https://jeywoods.github.io/note/abc` — сообщение о некорректной ссылке. В logcat нет
+`FATAL EXCEPTION`. Старая схема `notes://note/<id>` продолжает работать.
+
+### Манифест
+
+```xml
+<intent-filter android:autoVerify="true">
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data
+        android:scheme="https"
+        android:host="jeywoods.github.io"
+        android:pathPrefix="/note/" />
+</intent-filter>
+```
+
+Разбор обоих видов ссылок — в `NoteDeepLink.parse()`: для https проверяется, что первый
+сегмент пути равен `note`, а id — положительный `Long`.
+
 ## Клиент с другим ключом
 
 По умолчанию оба модуля подписываются debug-ключом Android Studio
