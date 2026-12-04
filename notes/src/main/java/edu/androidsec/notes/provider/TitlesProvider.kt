@@ -2,8 +2,14 @@ package edu.androidsec.notes.provider
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.UriMatcher
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
+import android.provider.BaseColumns
+import android.util.Log
+import edu.androidsec.notes.appContainer
 
 /**
  * TODO(ipc-6): провайдер заголовков «для своих».
@@ -12,21 +18,12 @@ import android.net.Uri
  * Binder.getCallingUid»; лекция 5, блок «Custom permissions и signature»; проверяется шагом 7
  * чек-листа.
  *
- * - Объявите в манифесте `<permission>` с именем [PERMISSION] и `protectionLevel="signature"`:
- *   его получат только приложения, подписанные тем же ключом, что и «Заметки».
- * - Объявите провайдер: authority [AUTHORITY], экспортирован (иначе клиент его не увидит)
- *   и защищён этим разрешением. Одного `readPermission` мало: запись останется открытой.
- * - Реализуйте [query]: только путь `/notes` (`UriMatcher`), только колонки `_id` и `title`
- *   (`MatrixCursor`; данные — `requireContext().appContainer.database.noteDao().titlesBlocking()`).
- *   Полезно записать в logcat `Binder.getCallingUid()` и `callingPackage`: кто спрашивает.
- * - Провайдер только для чтения: [insert], [update], [delete] отвергают вызов
- *   (`UnsupportedOperationException`).
- *
- * Проверка: `adb shell content query --uri content://edu.androidsec.notes.provider/notes`
- * даёт `SecurityException` (у shell нет разрешения); модуль `:client` с той же подписью
- * показывает заголовки; тот же модуль с другой подписью получает `SecurityException`.
- *
- * Сейчас это заглушка: `query()` возвращает `null`, провайдер не объявлен в манифесте.
+ * - `<permission>` с именем [PERMISSION] и `protectionLevel="signature"`: разрешение получают
+ *   только приложения с той же подписью, что и «Заметки».
+ * - Провайдер экспортирован (иначе клиент его не увидит) и защищён этим разрешением целиком
+ *   (`android:permission`), а не только `readPermission` — иначе запись осталась бы открытой.
+ * - Только путь `/notes`, только колонки `_id` и `title`, данные из Room.
+ * - Провайдер только для чтения: insert/update/delete отвергаются.
  */
 class TitlesProvider : ContentProvider() {
 
@@ -38,20 +35,43 @@ class TitlesProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor? = null
+    ): Cursor? {
+        if (matcher.match(uri) != NOTES) throw IllegalArgumentException("Unknown URI: $uri")
 
-    override fun getType(uri: Uri): String? = null
+        // Кто спрашивает — полезно видеть на защите и в logcat.
+        Log.i(TAG, "query from uid=${Binder.getCallingUid()} package=${callingPackage ?: "unknown"}")
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        val context = context ?: return null
+        val columns = projection ?: arrayOf(BaseColumns._ID, COLUMN_TITLE)
+        val cursor = MatrixCursor(columns)
+        context.appContainer.database.noteDao().titlesBlocking().forEach { note ->
+            val values: List<Any?> = columns.map { column ->
+                when (column) {
+                    BaseColumns._ID, "id" -> note.id
+                    COLUMN_TITLE -> note.title
+                    else -> null
+                }
+            }
+            cursor.addRow(values.toTypedArray())
+        }
+        return cursor
+    }
+
+    override fun getType(uri: Uri): String? =
+        if (matcher.match(uri) == NOTES) "vnd.android.cursor.dir/vnd.$AUTHORITY.$PATH_NOTES" else null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? =
+        throw UnsupportedOperationException("TitlesProvider is read-only")
 
     override fun update(
         uri: Uri,
         values: ContentValues?,
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = 0
+    ): Int = throw UnsupportedOperationException("TitlesProvider is read-only")
 
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+        throw UnsupportedOperationException("TitlesProvider is read-only")
 
     companion object {
         const val TAG = "TitlesProvider"
@@ -59,5 +79,10 @@ class TitlesProvider : ContentProvider() {
         const val PERMISSION = "edu.androidsec.notes.permission.READ_NOTES"
         const val PATH_NOTES = "notes"
         const val COLUMN_TITLE = "title"
+
+        private const val NOTES = 1
+        private val matcher = UriMatcher(UriMatcher.NO_MATCH).apply {
+            addURI(AUTHORITY, PATH_NOTES, NOTES)
+        }
     }
 }
