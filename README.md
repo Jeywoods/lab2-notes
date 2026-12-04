@@ -59,7 +59,7 @@ id 1, 2, 3), канал уведомлений, копирование выбр�
 - В SDK Manager включите **Android SDK Command-line Tools**: оттуда берётся `apkanalyzer`
   для `scripts/check.sh`.
 - Сборка: `./gradlew :notes:assembleDebug :client:assembleDebug` (Windows: `gradlew.bat`).
-  AGP 9.4, Kotlin 2.4, compileSdk 37, minSdk 26.
+  AGP 9.2.1, Kotlin 2.4, compileSdk 37, minSdk 26.
 - Фото для проверки Photo Picker на эмуляторе: закинуть любую картинку и попросить систему
   её увидеть:
 
@@ -105,6 +105,178 @@ PASS. На заготовке скрипт обязан падать по все
 закрыт разрешением уровня `signature`, это не дыра, и скрипт его пропустит с пометкой `NOTE`.
 Если компонент приложению не нужен, его можно убрать из итогового манифеста через
 `tools:node="remove"`; на защите будьте готовы объяснить, зачем.
+
+## Проверка точек входа (adb)
+
+Команды ниже выполнялись на физическом устройстве Samsung SM-A266B, Android 17 (API 37),
+`R5CY54559KF`, с установленными «Заметками». Вывод приведён как есть (длинные стектрейсы
+сокращены).
+
+### Пункт 3. Deep link `notes://note/<id>`
+
+Ссылка на существующую заметку открывает редактор:
+
+```bash
+$ adb shell am start -W -a android.intent.action.VIEW -d notes://note/1
+Starting: Intent { act=android.intent.action.VIEW dat=notes://note/1 }
+Status: ok
+LaunchState: COLD
+Activity: edu.androidsec.notes/.MainActivity
+TotalTime: 929
+WaitTime: 944
+Complete
+```
+
+На экране — заметка 1 «Подготовиться к защите ЛР2» с её текстом, приложение не падает.
+
+Несуществующий id не открывает пустой редактор, а показывает состояние «Заметка не найдена»:
+
+```bash
+$ adb shell am start -W -a android.intent.action.VIEW -d notes://note/999999
+Starting: Intent { act=android.intent.action.VIEW dat=notes://note/999999 }
+Status: ok
+LaunchState: COLD
+Activity: edu.androidsec.notes/.MainActivity
+TotalTime: 949
+WaitTime: 953
+Complete
+```
+
+На экране: «Заметка не найдена» и подсказка «Заметки с таким номером нет: её удалили или
+ссылка указывает на несуществующий id.»; кнопок «Сохранить», «Напомнить» и «Поделиться» нет —
+создать запись с чужим id через редактор нельзя.
+
+Нечисловой (`notes://note/abc`) и пустой (`notes://note/`) id отбрасываются как недоверенный
+ввод: показывается Toast «Некорректная ссылка на заметку», редактор не открывается, падения нет.
+
+Автоматическая проверка:
+
+```bash
+$ bash scripts/check.sh deeplink
+PASS  notes://note/1: открыто приложением, падения нет
+PASS  notes://note/999999: открыто приложением, падения нет
+PASS  notes://note/abc: открыто приложением, падения нет
+PASS  notes://note/: открыто приложением, падения нет
+ИТОГО: PASS=4 FAIL=0
+```
+
+### Пункт 4. Напоминание, PendingIntent и ресивер
+
+`POST_NOTIFICATIONS` запрашивается только по нажатию «Напомнить»: сначала объясняющий диалог,
+затем системный запрос. Отказ не ломает приложение; после постоянного отказа предлагается
+«Открыть настройки». После выдачи разрешения напоминание приходит в канал `reminders`:
+
+```bash
+$ adb shell dumpsys notification --noredact | grep 'pkg=edu.androidsec.notes'
+NotificationRecord(... pkg=edu.androidsec.notes ... id=1 ...
+  Notification(channel=reminders ... flags=AUTO_CANCEL ... actions=1 ...))
+```
+
+В шторке — уведомление «Напоминание» с текстом заметки и кнопкой «Готово». Нажатие на
+уведомление открывает заметку: это явный `PendingIntent.getActivity` на `MainActivity` с
+`notes://note/<id>`. Кнопка «Готово» отправляет явный broadcast на закрытый ресивер:
+
+```bash
+$ adb logcat -d | grep ReminderActionReceiver
+... I ReminderActionReceiver: DONE received for note 1
+```
+
+Снаружи ресивер недоступен, потому что `android:exported="false"`:
+
+```bash
+$ adb shell am broadcast -n edu.androidsec.notes/.reminder.ReminderActionReceiver \
+    -a edu.androidsec.notes.action.DONE --el edu.androidsec.notes.extra.NOTE_ID 1
+Broadcasting: Intent { act=edu.androidsec.notes.action.DONE ... cmp=edu.androidsec.notes/.reminder.ReminderActionReceiver ... }
+Broadcast completed: result=0
+$ adb logcat -d | grep ReminderActionReceiver
+<строк ReminderActionReceiver нет>
+```
+
+```bash
+$ bash scripts/check.sh closed
+PASS  am broadcast (явный и в пакет): ресивер не вызывался
+```
+
+Оба `PendingIntent` (`getActivity` и `getBroadcast`) созданы с явным компонентом и
+`FLAG_IMMUTABLE`: чужое приложение не подменит ни компонент, ни extras.
+
+### Пункт 5. FileProvider
+
+«Поделиться файлом» пишет заметку в `cacheDir/exports/1.txt` и отдаёт её как `content://`
+через FileProvider с временным правом чтения только на этот URI:
+
+```bash
+$ adb shell dumpsys window | grep mCurrentFocus
+mCurrentFocus=Window{... u0 com.android.intentresolver/com.android.intentresolver.ChooserActivityLauncher}
+```
+
+В chooser виден один вложенный файл `1.txt` (MIME `text/plain`). Прямой доступ снаружи
+запрещён, так как провайдер не экспортирован:
+
+```bash
+$ adb shell content read --uri content://edu.androidsec.notes.files/exports/1.txt
+Error while accessing provider:edu.androidsec.notes.files
+java.lang.SecurityException: Permission Denial: opening provider
+androidx.core.content.FileProvider from (null) (pid=..., uid=2000)
+that is not exported from UID ...
+```
+
+`res/xml/file_paths.xml` отдаёт ровно один каталог — `cache-path` `exports/`;
+`android:grantUriPermissions="true"`. `file://`-ссылки другим приложениям не уходят.
+
+### Пункт 6. TitlesProvider и signature-разрешение
+
+Провайдер `content://edu.androidsec.notes.provider/notes` отдаёт только `_id` и `title` из Room
+и не поддерживает запись. Для shell (uid 2000) он закрыт:
+
+```bash
+$ adb shell content query --uri content://edu.androidsec.notes.provider/notes
+Error while accessing provider:edu.androidsec.notes.provider
+java.lang.SecurityException: Permission Denial: opening provider
+edu.androidsec.notes.provider.TitlesProvider from (null) (pid=..., uid=2000) requires
+edu.androidsec.notes.permission.READ_NOTES or edu.androidsec.notes.permission.READ_NOTES
+```
+
+Клиент с той же debug-подписью получает signature-разрешение и видит заголовки:
+
+```
+Разрешение READ_NOTES: выдано
+Подпись совпадает с «Заметками»
+Заголовки заметок
+1. Подготовиться к защите ЛР2
+2. Прочитать лекцию 6
+3. Список покупок
+```
+
+Клиент, подписанный другим ключом (`CN=Other, O=Test, C=RU`), разрешение не получает:
+
+```
+Разрешение READ_NOTES: не выдано
+Подпись НЕ совпадает с «Заметками»
+Ошибка
+SecurityException: Permission Denial: opening provider
+edu.androidsec.notes.provider.TitlesProvider from ProcessRecord{...}
+(pid=..., uid=...) requires edu.androidsec.notes.permission.READ_NOTES ...
+```
+
+Как собрать такого клиента — в следующем разделе. Провайдер защищён `android:permission`
+целиком (а не только `readPermission`), поэтому `insert`/`update`/`delete` тоже закрыты:
+
+```bash
+$ bash scripts/check.sh provider
+PASS  content query от shell отклонён (SecurityException)
+PASS  content insert отклонён
+PASS  content delete отклонён
+ИТОГО: PASS=3 FAIL=0
+```
+
+### Итоговый прогон
+
+```bash
+$ bash scripts/check.sh all
+...
+ИТОГО: PASS=18 FAIL=0
+```
 
 ## Клиент с другим ключом
 
