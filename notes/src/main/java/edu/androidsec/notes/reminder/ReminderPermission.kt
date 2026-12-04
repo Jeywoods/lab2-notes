@@ -78,11 +78,11 @@ fun rememberNotificationPermission(onGranted: () -> Unit): () -> Unit {
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) ->
                 showSettings = true
 
-            // Отказ был раньше: сначала объясняем, зачем разрешение.
-            activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) ->
-                showRationale = true
+            // Уже объясняли, а система всё ещё разрешает спросить, — сразу запрос.
+            hasRequested -> launchRequest()
 
-            else -> launchRequest()
+            // Первый запрос: сначала объясняем, зачем нужно разрешение.
+            else -> showRationale = true
         }
     }
 
