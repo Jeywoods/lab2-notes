@@ -1,10 +1,14 @@
 package edu.androidsec.notes.reminder
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import edu.androidsec.notes.MainActivity
 import edu.androidsec.notes.R
+import edu.androidsec.notes.deeplink.NoteDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,12 +60,42 @@ class ReminderScheduler(
             return
         }
 
+        // Явный интент на свою Activity + immutable: получатель не подменит компонент/extras.
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = NoteDeepLink.uriFor(noteId)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            noteId.toInt(),
+            contentIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        // Кнопка «Готово»: явный broadcast на свой ресивер, тоже immutable.
+        val doneIntent = Intent(context, ReminderActionReceiver::class.java).apply {
+            action = ReminderActionReceiver.ACTION_DONE
+            putExtra(ReminderActionReceiver.EXTRA_NOTE_ID, noteId)
+        }
+        val donePendingIntent = PendingIntent.getBroadcast(
+            context,
+            noteId.toInt(),
+            doneIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.reminder_notification_title))
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setContentIntent(contentPendingIntent)
+            .addAction(
+                R.drawable.ic_notification,
+                context.getString(R.string.reminder_action_done),
+                donePendingIntent,
+            )
             .build()
 
         NotificationManagerCompat.from(context).notify(noteId.toInt(), notification)
