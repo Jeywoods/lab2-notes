@@ -35,6 +35,9 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // Класс receiver'а нужен только для tools:node="remove" в манифесте, но резолвится
+    // он по compile-classpath: без явного объявления lint падает с MissingClass.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -69,6 +69,8 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // См. :notes: класс из tools:node="remove" должен быть в compile-classpath, иначе MissingClass.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
