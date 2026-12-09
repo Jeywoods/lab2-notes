@@ -8,6 +8,15 @@
     <string name="list_add">Новая заметка</string>
     <string name="list_delete">Удалить заметку</string>
 
+    <!-- Настройки -->
+    <string name="settings_open">Настройки</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_template">Шаблон новой секретной заметки</string>
+    <string name="settings_template_hint">Текст подставится в новую заметку, когда вы отметите её секретной. Хранится в зашифрованном виде.</string>
+    <string name="settings_template_label">Текст шаблона</string>
+    <string name="settings_save">Сохранить</string>
+    <string name="settings_saved">Шаблон сохранён</string>
+
     <!-- Поиск -->
     <string name="search_open">Открыть поиск</string>
     <string name="search_title">Поиск</string>

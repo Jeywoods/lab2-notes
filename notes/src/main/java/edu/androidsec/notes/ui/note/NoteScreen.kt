@@ -80,6 +80,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
             container.photoStore,
             container.reminderScheduler,
             container.deleteNoteScheduler,
+            container.secretTemplateStore,
         )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -110,6 +111,13 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         }
     }
 
+    // Новая заметка стала секретной, а текст пустой — подставляем личный шаблон из настроек.
+    val secretTemplate by viewModel.secretTemplate.collectAsStateWithLifecycle()
+    LaunchedEffect(state.isNew, state.isSecret, secretTemplate) {
+        if (state.isNew && state.isSecret && bodyState.text.isEmpty() && secretTemplate.isNotBlank()) {
+            bodyState.setTextAndPlaceCursorAtEnd(secretTemplate)
+        }
+    }
     val requestNotificationPermission = rememberNotificationPermission(
         onGranted = { viewModel.scheduleReminder(titleState.text.toString()) },
     )
