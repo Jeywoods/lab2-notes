@@ -85,6 +85,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pending by container.deleteNoteScheduler.pendingDelete.collectAsStateWithLifecycle()
+    val bodyLabel = stringResource(R.string.note_field_body)
 
     val activity = context.findActivity()
     DisposableEffect(state.isSecret) {
@@ -144,7 +145,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
             CopyNote.copy(
                 context,
                 bodyState.text.toString(),
-                context.getString(R.string.note_field_body),
+                bodyLabel,
                 sensitive = state.isSecret,
             )
             Toast.makeText(context, R.string.note_copied, Toast.LENGTH_SHORT).show()

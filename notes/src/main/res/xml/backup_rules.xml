@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 и ниже: полное резервное копирование (allowBackup). -->
+<full-backup-content>
+    <!-- База заметок: в ней лежат секретные строки (шифротекст). -->
+    <exclude domain="database" path="notes.db" />
+    <exclude domain="database" path="notes.db-wal" />
+    <exclude domain="database" path="notes.db-shm" />
+    <!-- Preferences DataStore с зашифрованным шаблоном. -->
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>
