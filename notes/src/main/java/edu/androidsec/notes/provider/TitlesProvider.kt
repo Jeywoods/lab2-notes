@@ -10,6 +10,9 @@ import android.os.Binder
 import android.provider.BaseColumns
 import android.util.Log
 import edu.androidsec.notes.appContainer
+import edu.androidsec.notes.data.db.ProviderTitle
+import edu.androidsec.notes.security.EncryptedField
+import edu.androidsec.notes.security.FieldCipher
 
 /**
  * TODO(ipc-6): провайдер заголовков «для своих».
@@ -44,17 +47,30 @@ class TitlesProvider : ContentProvider() {
         val context = context ?: return null
         val columns = projection ?: arrayOf(BaseColumns._ID, COLUMN_TITLE)
         val cursor = MatrixCursor(columns)
+        val cipher = context.appContainer.fieldCipher
         context.appContainer.database.noteDao().titlesBlocking().forEach { note ->
+            val title = if (note.isSecret) decryptTitle(cipher, note) else note.title
             val values: List<Any?> = columns.map { column ->
                 when (column) {
                     BaseColumns._ID, "id" -> note.id
-                    COLUMN_TITLE -> note.title
+                    COLUMN_TITLE -> title
                     else -> null
                 }
             }
             cursor.addRow(values.toTypedArray())
         }
         return cursor
+    }
+
+    /** Провайдер закрыт signature-разрешением, поэтому расшифровывает заголовок сам. */
+    private fun decryptTitle(cipher: FieldCipher, note: ProviderTitle): String {
+        val enc = note.titleEnc ?: return ""
+        val iv = note.titleIv ?: return ""
+        return runCatching { cipher.decrypt(EncryptedField(enc, iv)) }
+            .getOrElse {
+                Log.e(TAG, "Cannot decrypt title of note ${note.id}", it)
+                ""
+            }
     }
 
     override fun getType(uri: Uri): String? =

@@ -10,10 +10,7 @@ data class Note(
     val tags: List<String> = emptyList(),
     val isSecret: Boolean = false,
 ) {
+    /** Секретная заметка: в списке её заголовок расшифровывается перед показом. */
     val isNew: Boolean get() = id == 0L
 }
 
-data class NoteTitle(
-    val id: Long,
-    val title: String,
-)

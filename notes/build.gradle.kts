@@ -37,6 +37,23 @@ android {
     }
 }
 
+// Room пишет JSON-схемы: MigrationTestHelper сверяет с ними результат миграции.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+android.sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
+
+// room-testing разбирает схемы через kotlinx-serialization 1.8.1, а плагин
+// kotlin-serialization жёстко фиксирует 1.7.3 — для androidTest берём версию Room.
+configurations.configureEach {
+    if (name.contains("AndroidTest")) {
+        resolutionStrategy.force(
+            "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1",
+        )
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     // Класс receiver'а нужен только для tools:node="remove" в манифесте, но резолвится
@@ -63,4 +80,5 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.room.testing)
 }
