@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +50,17 @@ fun SearchScreen(onOpenNote: (Long) -> Unit, onBack: () -> Unit) {
     val viewModel: SearchViewModel = viewModel { SearchViewModel(container.notesRepository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    // Текст поля живёт здесь: если брать его из асинхронного state, старый текст
+    // на рекомпозиции сбрасывает курсор и теряет набранные символы.
+    var query by rememberSaveable { mutableStateOf("") }
+
     SearchContent(
         state = state,
-        onQueryChange = viewModel::onQueryChange,
+        query = query,
+        onQueryChange = {
+            query = it
+            viewModel.onQueryChange(it)
+        },
         onSortChange = viewModel::onSortChange,
         onOpenNote = onOpenNote,
         onBack = onBack,
@@ -62,6 +71,7 @@ fun SearchScreen(onOpenNote: (Long) -> Unit, onBack: () -> Unit) {
 @Composable
 private fun SearchContent(
     state: SearchUiState,
+    query: String,
     onQueryChange: (String) -> Unit,
     onSortChange: (SearchSort) -> Unit,
     onOpenNote: (Long) -> Unit,
@@ -92,7 +102,7 @@ private fun SearchContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
-                value = state.query,
+                value = query,
                 onValueChange = onQueryChange,
                 label = { Text(stringResource(R.string.search_hint)) },
                 singleLine = true,
