@@ -44,6 +44,10 @@
     <string name="note_photo_description">Фото, прикреплённое к заметке</string>
     <string name="note_photo_failed">Не удалось сохранить фото</string>
     <string name="note_untitled">Без названия</string>
+    <string name="note_secret">Секретная заметка</string>
+    <string name="note_copy">Копировать текст</string>
+    <string name="note_copied">Скопировано</string>
+    <string name="list_secret">Секретная заметка</string>
 
     <!-- Deep link -->
     <string name="deeplink_invalid">Некорректная ссылка на заметку</string>

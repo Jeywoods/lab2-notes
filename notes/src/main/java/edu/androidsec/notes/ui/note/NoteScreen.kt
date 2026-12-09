@@ -1,6 +1,10 @@
 package edu.androidsec.notes.ui.note
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -30,9 +34,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +62,7 @@ import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.photo.rememberPhotoPicker
 import edu.androidsec.notes.reminder.rememberNotificationPermission
+import edu.androidsec.notes.share.CopyNote
 import edu.androidsec.notes.share.ShareNote
 import edu.androidsec.notes.ui.components.DeleteSnackbar
 
@@ -68,6 +75,19 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
+
+    // Секретную заметку нельзя ни заскриншотить, ни увидеть в списке недавних;
+    // у обычных заметок флаг снимается.
+    val activity = context.findActivity()
+    DisposableEffect(state.isSecret) {
+        val window = activity?.window
+        if (state.isSecret) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
 
     // Поля ввода держим в TextFieldState: он переживает пересоздание Activity.
     val titleState = rememberTextFieldState()
@@ -107,6 +127,15 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         tagsState = tagsState,
         pendingDelete = pendingDelete,
         onUndoDelete = viewModel::undoDelete,
+        onSecretChange = viewModel::onSecretChange,
+        onCopyText = {
+            CopyNote.copySensitive(
+                context,
+                bodyState.text.toString(),
+                context.getString(R.string.note_field_body),
+            )
+            Toast.makeText(context, R.string.note_copied, Toast.LENGTH_SHORT).show()
+        },
         photoStore = container.photoStore,
         onBack = onBack,
         onDelete = viewModel::delete,
@@ -136,6 +165,8 @@ private fun NoteContent(
     tagsState: TextFieldState,
     pendingDelete: Long?,
     onUndoDelete: () -> Unit,
+    onSecretChange: (Boolean) -> Unit,
+    onCopyText: () -> Unit,
     photoStore: PhotoStore,
     onBack: () -> Unit,
     onDelete: () -> Unit,
@@ -282,6 +313,15 @@ private fun NoteContent(
 
                     state.photoPath?.let { NotePhoto(path = it, photoStore = photoStore) }
 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.note_secret),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = state.isSecret, onCheckedChange = onSecretChange)
+                    }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onAttachPhoto) { Text(stringResource(R.string.note_attach_photo)) }
                         if (state.photoPath != null) {
@@ -297,6 +337,9 @@ private fun NoteContent(
                     }
                     OutlinedButton(onClick = onShare, enabled = !state.isNew, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.note_share))
+                    }
+                    OutlinedButton(onClick = onCopyText, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.note_copy))
                     }
                     if (state.isNew) {
                         Text(stringResource(R.string.note_save_first), style = MaterialTheme.typography.bodySmall)
@@ -322,4 +365,13 @@ private fun NotePhoto(path: String, photoStore: PhotoStore) {
                 .height(220.dp),
         )
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }

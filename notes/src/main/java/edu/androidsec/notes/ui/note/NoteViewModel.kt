@@ -34,6 +34,8 @@ data class NoteUiState(
     /** Теги через пробел — так же, как их вводит пользователь. */
     val tags: String = "",
     val photoPath: String? = null,
+    /** Секретная заметка: FLAG_SECURE, без текста в списке, без заголовка в напоминании. */
+    val isSecret: Boolean = false,
     /** Заметки с таким id нет (удалена или deep link на несуществующий id). */
     val notFound: Boolean = false,
 ) {
@@ -45,6 +47,7 @@ data class NoteUiState(
         body = body,
         photoPath = photoPath,
         tags = NoteRules.parseTags(tags),
+        isSecret = isSecret,
     )
 }
 
@@ -98,6 +101,7 @@ class NoteViewModel(
                     body = note.body,
                     tags = note.tags.joinToString(" "),
                     photoPath = note.photoPath,
+                    isSecret = note.isSecret,
                 )
             }
         }
@@ -156,11 +160,14 @@ class NoteViewModel(
 
     fun removePhoto() = _uiState.update { it.copy(photoPath = null) }
 
+    fun onSecretChange(value: Boolean) = _uiState.update { it.copy(isSecret = value) }
+
     /** Вызывается экраном, когда разрешение на уведомления уже получено. */
     fun scheduleReminder(title: String) {
         val state = _uiState.value
         if (state.isNew) return
-        reminderScheduler.schedule(state.noteId, title)
+        // У секретной заметки заголовок в уведомление не попадает.
+        reminderScheduler.schedule(state.noteId, if (state.isSecret) "" else title)
         _events.trySend(NoteEvent.Message(R.string.reminder_scheduled))
     }
 
