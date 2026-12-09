@@ -6,6 +6,8 @@ import edu.androidsec.notes.data.RoomNotesRepository
 import edu.androidsec.notes.data.db.NotesDatabase
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.reminder.ReminderScheduler
+import edu.androidsec.notes.security.FieldCipher
+import edu.androidsec.notes.security.KeystoreFieldCipher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,9 +21,11 @@ class AppContainer(context: Context) {
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val database: NotesDatabase by lazy { NotesDatabase.create(appContext) }
+    val fieldCipher: FieldCipher by lazy { KeystoreFieldCipher() }
 
-    val notesRepository: NotesRepository by lazy { RoomNotesRepository(database.noteDao()) }
+    val database: NotesDatabase by lazy { NotesDatabase.create(appContext, fieldCipher) }
+
+    val notesRepository: NotesRepository by lazy { RoomNotesRepository(database.noteDao(), fieldCipher) }
 
     val photoStore: PhotoStore by lazy { PhotoStore(appContext) }
 

@@ -8,6 +8,7 @@ import edu.androidsec.notes.domain.Note
 import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.domain.SearchSort
 import edu.androidsec.notes.domain.likePattern
+import edu.androidsec.notes.security.FieldCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -24,12 +25,15 @@ interface NotesRepository {
     fun search(query: String, sort: SearchSort): Flow<List<Note>>
 }
 
-class RoomNotesRepository(private val dao: NoteDao) : NotesRepository {
+class RoomNotesRepository(
+    private val dao: NoteDao,
+    private val cipher: FieldCipher,
+) : NotesRepository {
 
     override fun observeAll(): Flow<List<Note>> =
-        dao.observeAll().map { list -> list.map { it.toDomain() } }
+        dao.observeAll().map { list -> list.map { it.toDomain(cipher) } }
 
-    override suspend fun get(id: Long): Note? = dao.getById(id)?.toDomain()
+    override suspend fun get(id: Long): Note? = dao.getById(id)?.toDomain(cipher)
 
     override suspend fun save(note: Note): Long {
         // Вторая линия защиты: экран ограничивает ввод, но в репозиторий можно прийти
@@ -37,7 +41,7 @@ class RoomNotesRepository(private val dao: NoteDao) : NotesRepository {
         val violations = NoteRules.violations(note.title, note.body, note.tags)
         if (violations.isNotEmpty()) throw InvalidNoteException(violations)
         val stamped = note.copy(updatedAt = System.currentTimeMillis())
-        val rowId = dao.upsert(stamped.toEntity())
+        val rowId = dao.upsert(stamped.toEntity(cipher))
         return if (note.isNew) rowId else note.id
     }
 
@@ -50,6 +54,6 @@ class RoomNotesRepository(private val dao: NoteDao) : NotesRepository {
             SearchSort.UPDATED_DESC -> dao.searchByUpdatedDesc(pattern)
             SearchSort.UPDATED_ASC -> dao.searchByUpdatedAsc(pattern)
         }
-        return rows.map { list -> list.map { it.toDomain() } }
+        return rows.map { list -> list.map { it.toDomain(cipher) } }
     }
 }

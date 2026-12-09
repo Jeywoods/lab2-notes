@@ -13,11 +13,6 @@ data class Note(
     /** Секретная заметка: скрыта в общем списке и помечена в UI. */
     val isSecret: Boolean = false,
 ) {
+    /** Секретная заметка: в списке её заголовок расшифровывается перед показом. */
     val isNew: Boolean get() = id == 0L
 }
-
-/** Пара «идентификатор — заголовок» для списка и для провайдера заголовков. */
-data class NoteTitle(
-    val id: Long,
-    val title: String,
-)
