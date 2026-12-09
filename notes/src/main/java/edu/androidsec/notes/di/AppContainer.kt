@@ -4,6 +4,7 @@ import android.content.Context
 import edu.androidsec.notes.data.NotesRepository
 import edu.androidsec.notes.data.RoomNotesRepository
 import edu.androidsec.notes.data.db.NotesDatabase
+import edu.androidsec.notes.data.settings.SecretTemplateStore
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.reminder.ReminderScheduler
 import edu.androidsec.notes.security.FieldCipher
@@ -26,6 +27,8 @@ class AppContainer(context: Context) {
     val database: NotesDatabase by lazy { NotesDatabase.create(appContext, fieldCipher) }
 
     val notesRepository: NotesRepository by lazy { RoomNotesRepository(database.noteDao(), fieldCipher) }
+
+    val secretTemplateStore: SecretTemplateStore by lazy { SecretTemplateStore(appContext, fieldCipher) }
 
     val photoStore: PhotoStore by lazy { PhotoStore(appContext) }
 

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +45,7 @@ import edu.androidsec.notes.ui.components.DeleteSnackbar
 import edu.androidsec.notes.ui.navigation.NoteRoute
 
 @Composable
-fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
+fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel: NotesListViewModel = viewModel { NotesListViewModel(container.notesRepository) }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -58,6 +59,7 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
         onAdd = { onOpenNote(NoteRoute.NEW_NOTE_ID) },
         onDelete = viewModel::delete,
         onSearch = onSearch,
+        onSettings = onSettings,
     )
 }
 
@@ -71,6 +73,7 @@ private fun NotesListContent(
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
     onSearch: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     Scaffold(
         snackbarHost = { DeleteSnackbar(pendingId = pendingDelete, onUndo = onUndoDelete) },
@@ -80,6 +83,9 @@ private fun NotesListContent(
                 actions = {
                     IconButton(onClick = onSearch) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_open))
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_open))
                     }
                 },
             )

@@ -71,7 +71,13 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
     val viewModel: NoteViewModel = viewModel(key = "note-$noteId") {
-        NoteViewModel(noteId, container.notesRepository, container.photoStore, container.reminderScheduler)
+        NoteViewModel(
+            noteId,
+            container.notesRepository,
+            container.photoStore,
+            container.reminderScheduler,
+            container.secretTemplateStore,
+        )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
@@ -102,6 +108,14 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
             bodyState.setTextAndPlaceCursorAtEnd(state.body)
             tagsState.setTextAndPlaceCursorAtEnd(state.tags)
             seeded = true
+        }
+    }
+
+    // Новая заметка стала секретной, а текст пустой — подставляем личный шаблон из настроек.
+    val secretTemplate by viewModel.secretTemplate.collectAsStateWithLifecycle()
+    LaunchedEffect(state.isNew, state.isSecret, secretTemplate) {
+        if (state.isNew && state.isSecret && bodyState.text.isEmpty() && secretTemplate.isNotBlank()) {
+            bodyState.setTextAndPlaceCursorAtEnd(secretTemplate)
         }
     }
 

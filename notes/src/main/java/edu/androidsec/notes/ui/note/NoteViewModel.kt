@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import edu.androidsec.notes.R
 import edu.androidsec.notes.data.NotesRepository
+import edu.androidsec.notes.data.settings.SecretTemplateStore
 import edu.androidsec.notes.domain.DELETE_UNDO_TIMEOUT_MILLIS
 import edu.androidsec.notes.domain.InvalidNoteException
 import edu.androidsec.notes.domain.Note
@@ -18,9 +19,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -62,7 +65,12 @@ class NoteViewModel(
     private val repository: NotesRepository,
     private val photoStore: PhotoStore,
     private val reminderScheduler: ReminderScheduler,
+    templateStore: SecretTemplateStore,
 ) : ViewModel() {
+
+    /** Шаблон новой секретной заметки; пустая строка — шаблона нет. */
+    val secretTemplate: StateFlow<String> = templateStore.template
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     private val _uiState = MutableStateFlow(NoteUiState(noteId = noteId))
     val uiState: StateFlow<NoteUiState> = _uiState.asStateFlow()
