@@ -22,6 +22,30 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    // Поиск: pattern уже экранирован (likePattern), поэтому ESCAPE '\' ищет %, _ и \ буквально.
+    // Каждой сортировке — свой запрос: имя колонки в SQL не подставляется из строки.
+
+    @Query(
+        "SELECT * FROM notes " +
+            "WHERE title LIKE :pattern ESCAPE '\\' OR body LIKE :pattern ESCAPE '\\' " +
+            "ORDER BY title",
+    )
+    fun searchByTitle(pattern: String): Flow<List<NoteEntity>>
+
+    @Query(
+        "SELECT * FROM notes " +
+            "WHERE title LIKE :pattern ESCAPE '\\' OR body LIKE :pattern ESCAPE '\\' " +
+            "ORDER BY updated_at DESC",
+    )
+    fun searchByUpdatedDesc(pattern: String): Flow<List<NoteEntity>>
+
+    @Query(
+        "SELECT * FROM notes " +
+            "WHERE title LIKE :pattern ESCAPE '\\' OR body LIKE :pattern ESCAPE '\\' " +
+            "ORDER BY updated_at ASC",
+    )
+    fun searchByUpdatedAsc(pattern: String): Flow<List<NoteEntity>>
+
     /**
      * Синхронный запрос заголовков: вызывается из `ContentProvider.query()`,
      * который работает в binder-потоке, а не в главном.

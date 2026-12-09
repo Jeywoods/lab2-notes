@@ -8,6 +8,16 @@
     <string name="list_add">Новая заметка</string>
     <string name="list_delete">Удалить заметку</string>
 
+    <!-- Поиск -->
+    <string name="search_open">Открыть поиск</string>
+    <string name="search_title">Поиск</string>
+    <string name="search_hint">Заголовок или текст</string>
+    <string name="search_empty">Ничего не найдено</string>
+    <string name="search_sort">Сортировка:</string>
+    <string name="sort_title">по заголовку</string>
+    <string name="sort_new_first">сначала новые</string>
+    <string name="sort_old_first">сначала старые</string>
+
     <!-- Экран заметки -->
     <string name="note_title_new">Новая заметка</string>
     <string name="note_title_edit">Заметка</string>
