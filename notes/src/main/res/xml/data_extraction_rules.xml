@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: отдельно облачный бэкап и перенос на новое устройство. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- База заметок: в ней лежат секретные строки (шифротекст). -->
+        <exclude domain="database" path="notes.db" />
+        <exclude domain="database" path="notes.db-wal" />
+        <exclude domain="database" path="notes.db-shm" />
+        <!-- Preferences DataStore с зашифрованным шаблоном. -->
+        <exclude domain="file" path="datastore/" />
+    </cloud-backup>
+
+    <device-transfer>
+        <exclude domain="database" path="notes.db" />
+        <exclude domain="database" path="notes.db-wal" />
+        <exclude domain="database" path="notes.db-shm" />
+        <exclude domain="file" path="datastore/" />
+    </device-transfer>
+</data-extraction-rules>

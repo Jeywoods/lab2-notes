@@ -81,6 +81,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
+    val bodyLabel = stringResource(R.string.note_field_body)
 
     // Секретную заметку нельзя ни заскриншотить, ни увидеть в списке недавних;
     // у обычных заметок флаг снимается.
@@ -146,7 +147,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
             CopyNote.copySensitive(
                 context,
                 bodyState.text.toString(),
-                context.getString(R.string.note_field_body),
+                bodyLabel,
             )
             Toast.makeText(context, R.string.note_copied, Toast.LENGTH_SHORT).show()
         },
