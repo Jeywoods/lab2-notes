@@ -10,6 +10,8 @@ data class Note(
     val updatedAt: Long = 0L,
     /** Теги без «#», только a-z, 0-9 и дефис. */
     val tags: List<String> = emptyList(),
+    /** Секретная заметка: скрыта в общем списке и помечена в UI. */
+    val isSecret: Boolean = false,
 ) {
     val isNew: Boolean get() = id == 0L
 }

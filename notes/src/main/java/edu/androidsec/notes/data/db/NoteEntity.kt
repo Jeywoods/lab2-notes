@@ -16,6 +16,9 @@ data class NoteEntity(
     /** Теги через пробел: так они и вводятся в поле «Теги». */
     @ColumnInfo(name = "tags", defaultValue = "")
     val tags: String,
+    /** Секретная заметка; старые заметки получают false. */
+    @ColumnInfo(name = "is_secret", defaultValue = "0")
+    val isSecret: Boolean,
 )
 
 fun NoteEntity.toDomain(): Note = Note(
@@ -25,6 +28,7 @@ fun NoteEntity.toDomain(): Note = Note(
     photoPath = photoPath,
     updatedAt = updatedAt,
     tags = NoteRules.parseTags(tags),
+    isSecret = isSecret,
 )
 
 fun Note.toEntity(): NoteEntity = NoteEntity(
@@ -34,4 +38,5 @@ fun Note.toEntity(): NoteEntity = NoteEntity(
     photoPath = photoPath,
     updatedAt = updatedAt,
     tags = tags.joinToString(" "),
+    isSecret = isSecret,
 )
