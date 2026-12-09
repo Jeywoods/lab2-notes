@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.androidsec.notes.R
 import edu.androidsec.notes.appContainer
 import edu.androidsec.notes.domain.Note
+import edu.androidsec.notes.ui.components.DeleteSnackbar
 import edu.androidsec.notes.ui.navigation.NoteRoute
 
 @Composable
@@ -45,9 +46,12 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel: NotesListViewModel = viewModel { NotesListViewModel(container.notesRepository) }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
 
     NotesListContent(
         notes = notes,
+        pendingDelete = pendingDelete,
+        onUndoDelete = viewModel::undoDelete,
         onOpen = onOpenNote,
         onAdd = { onOpenNote(NoteRoute.NEW_NOTE_ID) },
         onDelete = viewModel::delete,
@@ -59,12 +63,15 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
 @Composable
 private fun NotesListContent(
     notes: List<Note>?,
+    pendingDelete: Long?,
+    onUndoDelete: () -> Unit,
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
     onSearch: () -> Unit,
 ) {
     Scaffold(
+        snackbarHost = { DeleteSnackbar(pendingId = pendingDelete, onUndo = onUndoDelete) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.list_title)) },

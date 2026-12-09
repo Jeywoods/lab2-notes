@@ -57,6 +57,7 @@ import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.photo.rememberPhotoPicker
 import edu.androidsec.notes.reminder.rememberNotificationPermission
 import edu.androidsec.notes.share.ShareNote
+import edu.androidsec.notes.ui.components.DeleteSnackbar
 
 @Composable
 fun NoteScreen(noteId: Long, onBack: () -> Unit) {
@@ -66,6 +67,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         NoteViewModel(noteId, container.notesRepository, container.photoStore, container.reminderScheduler)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
 
     // Поля ввода держим в TextFieldState: он переживает пересоздание Activity.
     val titleState = rememberTextFieldState()
@@ -103,6 +105,8 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         titleState = titleState,
         bodyState = bodyState,
         tagsState = tagsState,
+        pendingDelete = pendingDelete,
+        onUndoDelete = viewModel::undoDelete,
         photoStore = container.photoStore,
         onBack = onBack,
         onDelete = viewModel::delete,
@@ -130,6 +134,8 @@ private fun NoteContent(
     titleState: TextFieldState,
     bodyState: TextFieldState,
     tagsState: TextFieldState,
+    pendingDelete: Long?,
+    onUndoDelete: () -> Unit,
     photoStore: PhotoStore,
     onBack: () -> Unit,
     onDelete: () -> Unit,
@@ -176,6 +182,7 @@ private fun NoteContent(
     }
 
     Scaffold(
+        snackbarHost = { DeleteSnackbar(pendingId = pendingDelete, onUndo = onUndoDelete) },
         topBar = {
             TopAppBar(
                 title = {

@@ -7,12 +7,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import edu.androidsec.notes.R
 import edu.androidsec.notes.data.NotesRepository
+import edu.androidsec.notes.domain.DELETE_UNDO_TIMEOUT_MILLIS
 import edu.androidsec.notes.domain.InvalidNoteException
 import edu.androidsec.notes.domain.Note
 import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.reminder.ReminderScheduler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +67,13 @@ class NoteViewModel(
     private val _events = Channel<NoteEvent>(Channel.BUFFERED)
     val events: Flow<NoteEvent> = _events.receiveAsFlow()
 
+    private val _pendingDelete = MutableStateFlow<Long?>(null)
+
+    /** id заметки, которая ждёт удаления; `null` — удалять нечего. */
+    val pendingDelete: StateFlow<Long?> = _pendingDelete.asStateFlow()
+
+    private var deleteJob: Job? = null
+
     init {
         load(noteId)
     }
@@ -109,13 +119,27 @@ class NoteViewModel(
 
     fun delete() {
         val state = _uiState.value
-        viewModelScope.launch {
-            if (!state.isNew) {
-                repository.delete(state.noteId)
-                _events.send(NoteEvent.Message(R.string.note_deleted))
-            }
+        if (state.isNew) {
+            _events.trySend(NoteEvent.Close)
+            return
+        }
+
+        // База не трогается 5 секунд: «Отменить» просто отменяет корутину, а смерть процесса
+        // оставляет заметку целой — недоудалённого состояния не бывает.
+        _pendingDelete.value = state.noteId
+        deleteJob = viewModelScope.launch {
+            delay(DELETE_UNDO_TIMEOUT_MILLIS)
+            repository.delete(state.noteId)
+            _pendingDelete.value = null
+            _events.send(NoteEvent.Message(R.string.note_deleted))
             _events.send(NoteEvent.Close)
         }
+    }
+
+    fun undoDelete() {
+        deleteJob?.cancel()
+        deleteJob = null
+        _pendingDelete.value = null
     }
 
     /** Выбор фото вернул `content://`-URI: копируем файл к себе, право на чтение URI временное. */
