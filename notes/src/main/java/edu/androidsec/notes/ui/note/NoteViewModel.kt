@@ -7,7 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import edu.androidsec.notes.R
 import edu.androidsec.notes.data.NotesRepository
+import edu.androidsec.notes.domain.InvalidNoteException
 import edu.androidsec.notes.domain.Note
+import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.reminder.ReminderScheduler
 import kotlinx.coroutines.channels.Channel
@@ -23,15 +25,24 @@ import kotlinx.coroutines.launch
 data class NoteUiState(
     val noteId: Long,
     val isLoading: Boolean = true,
+    /** Начальные значения для полей ввода: загружаются один раз. */
     val title: String = "",
     val body: String = "",
+    /** Теги через пробел — так же, как их вводит пользователь. */
+    val tags: String = "",
     val photoPath: String? = null,
     /** Заметки с таким id нет (удалена или deep link на несуществующий id). */
     val notFound: Boolean = false,
 ) {
     val isNew: Boolean get() = noteId == 0L
 
-    fun toNote(): Note = Note(id = noteId, title = title, body = body, photoPath = photoPath)
+    fun toNote(title: String, body: String, tags: String): Note = Note(
+        id = noteId,
+        title = title,
+        body = body,
+        photoPath = photoPath,
+        tags = NoteRules.parseTags(tags),
+    )
 }
 
 /** Одноразовые события для экрана: показать сообщение или закрыть экран. */
@@ -75,19 +86,22 @@ class NoteViewModel(
                     isLoading = false,
                     title = note.title,
                     body = note.body,
+                    tags = note.tags.joinToString(" "),
                     photoPath = note.photoPath,
                 )
             }
         }
     }
 
-    fun onTitleChange(value: String) = _uiState.update { it.copy(title = value) }
-
-    fun onBodyChange(value: String) = _uiState.update { it.copy(body = value) }
-
-    fun save() {
+    fun save(title: String, body: String, tags: String) {
         viewModelScope.launch {
-            val id = repository.save(_uiState.value.toNote())
+            val id = try {
+                repository.save(_uiState.value.toNote(title, body, tags))
+            } catch (e: InvalidNoteException) {
+                Log.w(TAG, "Rejected note: ${e.violations}")
+                _events.send(NoteEvent.Message(R.string.note_invalid))
+                return@launch
+            }
             _uiState.update { it.copy(noteId = id) }
             _events.send(NoteEvent.Message(R.string.note_saved))
         }
@@ -119,10 +133,10 @@ class NoteViewModel(
     fun removePhoto() = _uiState.update { it.copy(photoPath = null) }
 
     /** Вызывается экраном, когда разрешение на уведомления уже получено. */
-    fun scheduleReminder() {
+    fun scheduleReminder(title: String) {
         val state = _uiState.value
         if (state.isNew) return
-        reminderScheduler.schedule(state.noteId, state.title)
+        reminderScheduler.schedule(state.noteId, title)
         _events.trySend(NoteEvent.Message(R.string.reminder_scheduled))
     }
 

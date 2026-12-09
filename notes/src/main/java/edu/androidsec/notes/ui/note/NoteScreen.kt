@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,7 +35,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.androidsec.notes.R
 import edu.androidsec.notes.appContainer
+import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.photo.rememberPhotoPicker
 import edu.androidsec.notes.reminder.rememberNotificationPermission
@@ -57,8 +67,26 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Поля ввода держим в TextFieldState: он переживает пересоздание Activity.
+    val titleState = rememberTextFieldState()
+    val bodyState = rememberTextFieldState()
+    val tagsState = rememberTextFieldState()
+    var seeded by rememberSaveable { mutableStateOf(false) }
+
+    // Загруженные значения кладём в поля один раз, иначе рекомпозиция затрёт набранный текст.
+    LaunchedEffect(state.isLoading) {
+        if (!state.isLoading && !state.notFound && !seeded) {
+            titleState.setTextAndPlaceCursorAtEnd(state.title)
+            bodyState.setTextAndPlaceCursorAtEnd(state.body)
+            tagsState.setTextAndPlaceCursorAtEnd(state.tags)
+            seeded = true
+        }
+    }
+
     // Системные диалоги (разрешение, выбор фото) живут в UI; результат уходит во ViewModel.
-    val requestNotificationPermission = rememberNotificationPermission(onGranted = viewModel::scheduleReminder)
+    val requestNotificationPermission = rememberNotificationPermission(
+        onGranted = { viewModel.scheduleReminder(titleState.text.toString()) },
+    )
     val pickPhoto = rememberPhotoPicker(onPicked = viewModel::onPhotoPicked)
 
     LaunchedEffect(viewModel) {
@@ -72,16 +100,26 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
 
     NoteContent(
         state = state,
+        titleState = titleState,
+        bodyState = bodyState,
+        tagsState = tagsState,
         photoStore = container.photoStore,
         onBack = onBack,
         onDelete = viewModel::delete,
-        onTitleChange = viewModel::onTitleChange,
-        onBodyChange = viewModel::onBodyChange,
         onAttachPhoto = pickPhoto,
         onRemovePhoto = viewModel::removePhoto,
-        onSave = viewModel::save,
+        onSave = { viewModel.save(titleState.text.toString(), bodyState.text.toString(), tagsState.text.toString()) },
         onRemind = requestNotificationPermission,
-        onShare = { ShareNote.shareNoteAsFile(context, state.toNote()) },
+        onShare = {
+            ShareNote.shareNoteAsFile(
+                context,
+                state.toNote(
+                    titleState.text.toString(),
+                    bodyState.text.toString(),
+                    tagsState.text.toString(),
+                ),
+            )
+        },
     )
 }
 
@@ -89,17 +127,54 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
 @Composable
 private fun NoteContent(
     state: NoteUiState,
+    titleState: TextFieldState,
+    bodyState: TextFieldState,
+    tagsState: TextFieldState,
     photoStore: PhotoStore,
     onBack: () -> Unit,
     onDelete: () -> Unit,
-    onTitleChange: (String) -> Unit,
-    onBodyChange: (String) -> Unit,
     onAttachPhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onSave: () -> Unit,
     onRemind: () -> Unit,
     onShare: () -> Unit,
 ) {
+    // Изменение, нарушившее правило, отклоняется целиком — и об этом надо сказать под полем.
+    var titleRejected by remember { mutableStateOf(false) }
+    var bodyRejected by remember { mutableStateOf(false) }
+    var tagsRejected by remember { mutableStateOf(false) }
+
+    val titleInput = remember {
+        InputTransformation {
+            if (NoteRules.isValidTitle(asCharSequence())) {
+                titleRejected = false
+            } else {
+                titleRejected = true
+                revertAllChanges()
+            }
+        }
+    }
+    val bodyInput = remember {
+        InputTransformation {
+            if (NoteRules.isValidBody(asCharSequence())) {
+                bodyRejected = false
+            } else {
+                bodyRejected = true
+                revertAllChanges()
+            }
+        }
+    }
+    val tagsInput = remember {
+        InputTransformation {
+            if (NoteRules.isValidTags(asCharSequence())) {
+                tagsRejected = false
+            } else {
+                tagsRejected = true
+                revertAllChanges()
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -159,17 +234,42 @@ private fun NoteContent(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedTextField(
-                        value = state.title,
-                        onValueChange = onTitleChange,
+                        state = titleState,
                         label = { Text(stringResource(R.string.note_field_title)) },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        isError = titleRejected,
+                        supportingText = if (titleRejected) {
+                            { Text(stringResource(R.string.note_title_rejected)) }
+                        } else {
+                            null
+                        },
+                        inputTransformation = titleInput,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
-                        value = state.body,
-                        onValueChange = onBodyChange,
+                        state = bodyState,
                         label = { Text(stringResource(R.string.note_field_body)) },
-                        minLines = 4,
+                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4),
+                        isError = bodyRejected,
+                        supportingText = if (bodyRejected) {
+                            { Text(stringResource(R.string.note_body_rejected)) }
+                        } else {
+                            null
+                        },
+                        inputTransformation = bodyInput,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        state = tagsState,
+                        label = { Text(stringResource(R.string.note_field_tags)) },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        isError = tagsRejected,
+                        supportingText = if (tagsRejected) {
+                            { Text(stringResource(R.string.note_tags_rejected)) }
+                        } else {
+                            null
+                        },
+                        inputTransformation = tagsInput,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
