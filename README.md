@@ -49,6 +49,60 @@
 | Поиск (Room, нужен эмулятор) | `./gradlew :notes:connectedDebugAndroidTest` |
 | Сборка | `./gradlew :notes:assembleDebug` |
 
+## Лабораторная работа #4. Шифрование секретных заметок
+
+Ветка `encryption` продолжает ЛР3. Секретные заметки хранятся в базе только в зашифрованном виде.
+
+### 1. Шифрование полей
+
+- `security/FieldCipher.kt`: AES/GCM/NoPadding, ключ `notes_secret_fields` из AndroidKeyStore
+  (256 бит), **новый IV на каждое шифрование**, результат — Base64(ciphertext) + Base64(IV).
+- В `notes` заголовок, текст и теги секретной заметки лежат в `title_enc/title_iv`,
+  `body_enc/body_iv`, `tags_enc/tags_iv`; открытые колонки `title/body/tags` у неё пустые.
+
+### 2. Миграция Room
+
+- `version = 4`, `MIGRATION_3_4(cipher)`: добавляет шесть колонок и в транзакции шифрует все
+  строки с `is_secret = 1`, очищая их открытые поля. `id`, `updated_at`, `is_secret` не меняются,
+  обычные заметки не трогаются. `fallbackToDestructiveMigration` не используется.
+- Тест: `notes/src/androidTest/…/NotesMigrationTest.kt` — база версии 3 с обычной и секретной
+  заметками; после миграции обычная не изменилась, секретная расшифровывается обратно.
+- Схемы Room лежат в `notes/schemas/` (нужны `MigrationTestHelper`).
+
+### 3. Чтение и сохранение
+
+- `NotesRepository.save()` шифрует поля секретной заметки при создании, редактировании и при
+  включении признака у обычной заметки; `observeAll/get/search` расшифровывают её для UI.
+- В списке и в поиске видны расшифрованный заголовок и замок, текст секретной не показывается.
+- Поиск обычных заметок работает как в ЛР3; секретные из него исключены (`AND is_secret = 0`).
+- Провайдер заголовков ЛР2 расшифровывает `title`, поэтому клиент видит заголовки как раньше.
+
+### 4. Шаблон новой секретной заметки (DataStore)
+
+- Настройки: иконка шестерёнки в списке → `SettingsScreen`.
+- `data/settings/SecretTemplateStore.kt`: Preferences DataStore `secret_template`, в файле только
+  `template_enc` + `template_iv` (AES/GCM, тот же ключ). Открытый текст в файл не попадает.
+- Шаблон подставляется в поле текста, когда новую заметку отмечают секретной и текст пуст.
+
+### 5. Резервное копирование
+
+- `res/xml/backup_rules.xml` (API ≤ 30) и `res/xml/data_extraction_rules.xml` (API 31+):
+  из `cloud-backup` и `device-transfer` исключены `database/notes.db` с `-wal`/`-shm` и
+  `file/datastore/` с зашифрованным шаблоном.
+- `android:allowBackup="false"` — бэкап выключен целиком, правила остаются страховкой.
+- Проверено на устройстве: при `allowBackup="false"` `bmgr backupnow` отвечает
+  `Backup is not allowed`; при `true` бэкап проходит, но после restore `databases/` пуст —
+  база и шаблон в набор не попадают.
+
+### Команды проверки
+
+| Что | Команда |
+|---|---|
+| Правила ввода и JVM-тесты | `./gradlew :notes:testDebugUnitTest` |
+| Миграция 3→4 и поиск (нужно устройство) | `./gradlew :notes:connectedDebugAndroidTest` |
+| Сборка | `./gradlew :notes:assembleDebug` |
+| Закомментированный `allowBackup` и бэкап | `adb shell bmgr backupnow edu.androidsec.notes` |
+
 ## Фиксированные идентификаторы
 
 Их нельзя менять: по ним работают `scripts/check.sh` и клиент преподавателя.
