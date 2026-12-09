@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import edu.androidsec.notes.domain.Note
+import edu.androidsec.notes.domain.NoteRules
 
 @Entity(tableName = "notes")
 data class NoteEntity(
@@ -12,6 +13,9 @@ data class NoteEntity(
     val body: String,
     @ColumnInfo(name = "photo_path") val photoPath: String?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** Теги через пробел: так они и вводятся в поле «Теги». */
+    @ColumnInfo(name = "tags", defaultValue = "")
+    val tags: String,
 )
 
 fun NoteEntity.toDomain(): Note = Note(
@@ -20,6 +24,7 @@ fun NoteEntity.toDomain(): Note = Note(
     body = body,
     photoPath = photoPath,
     updatedAt = updatedAt,
+    tags = NoteRules.parseTags(tags),
 )
 
 fun Note.toEntity(): NoteEntity = NoteEntity(
@@ -28,4 +33,5 @@ fun Note.toEntity(): NoteEntity = NoteEntity(
     body = body,
     photoPath = photoPath,
     updatedAt = updatedAt,
+    tags = tags.joinToString(" "),
 )

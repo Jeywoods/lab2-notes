@@ -8,6 +8,8 @@ data class Note(
     /** Абсолютный путь к копии фото во внутреннем хранилище приложения или null. */
     val photoPath: String? = null,
     val updatedAt: Long = 0L,
+    /** Теги без «#», только a-z, 0-9 и дефис. */
+    val tags: List<String> = emptyList(),
 ) {
     val isNew: Boolean get() = id == 0L
 }
