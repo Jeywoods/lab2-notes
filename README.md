@@ -58,12 +58,13 @@ id 1, 2, 3), канал уведомлений, копирование выбр�
   проверок теряет смысл.
 - В SDK Manager включите **Android SDK Command-line Tools**: оттуда берётся `apkanalyzer`
   для `scripts/check.sh`.
-- Сборка: `./gradlew :notes:assembleDebug :client:assembleDebug` (Windows: `gradlew.bat`).
+- Сборка (PowerShell): `.\gradlew.bat :notes:assembleDebug :client:assembleDebug`
+  (Linux/macOS: `./gradlew :notes:assembleDebug :client:assembleDebug`).
   AGP 9.2.1, Kotlin 2.4, compileSdk 37, minSdk 26.
 - Фото для проверки Photo Picker на эмуляторе: закинуть любую картинку и попросить систему
   её увидеть:
 
-  ```bash
+  ```powershell
   adb push photo.jpg /sdcard/Pictures/photo.jpg
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/photo.jpg
   ```
@@ -116,8 +117,8 @@ PASS. На заготовке скрипт обязан падать по все
 
 Ссылка на существующую заметку открывает редактор:
 
-```bash
-$ adb shell am start -W -a android.intent.action.VIEW -d notes://note/1
+```powershell
+adb shell am start -W -a android.intent.action.VIEW -d notes://note/1
 Starting: Intent { act=android.intent.action.VIEW dat=notes://note/1 }
 Status: ok
 LaunchState: COLD
@@ -131,8 +132,8 @@ Complete
 
 Несуществующий id не открывает пустой редактор, а показывает состояние «Заметка не найдена»:
 
-```bash
-$ adb shell am start -W -a android.intent.action.VIEW -d notes://note/999999
+```powershell
+adb shell am start -W -a android.intent.action.VIEW -d notes://note/999999
 Starting: Intent { act=android.intent.action.VIEW dat=notes://note/999999 }
 Status: ok
 LaunchState: COLD
@@ -151,8 +152,8 @@ Complete
 
 Автоматическая проверка:
 
-```bash
-$ bash scripts/check.sh deeplink
+```powershell
+bash scripts/check.sh deeplink
 PASS  notes://note/1: открыто приложением, падения нет
 PASS  notes://note/999999: открыто приложением, падения нет
 PASS  notes://note/abc: открыто приложением, падения нет
@@ -166,8 +167,8 @@ PASS  notes://note/: открыто приложением, падения не�
 затем системный запрос. Отказ не ломает приложение; после постоянного отказа предлагается
 «Открыть настройки». После выдачи разрешения напоминание приходит в канал `reminders`:
 
-```bash
-$ adb shell dumpsys notification --noredact | grep 'pkg=edu.androidsec.notes'
+```powershell
+adb shell dumpsys notification --noredact | Select-String -SimpleMatch "pkg=edu.androidsec.notes"
 NotificationRecord(... pkg=edu.androidsec.notes ... id=1 ...
   Notification(channel=reminders ... flags=AUTO_CANCEL ... actions=1 ...))
 ```
@@ -176,24 +177,23 @@ NotificationRecord(... pkg=edu.androidsec.notes ... id=1 ...
 уведомление открывает заметку: это явный `PendingIntent.getActivity` на `MainActivity` с
 `notes://note/<id>`. Кнопка «Готово» отправляет явный broadcast на закрытый ресивер:
 
-```bash
-$ adb logcat -d | grep ReminderActionReceiver
+```powershell
+adb logcat -d | Select-String -SimpleMatch "ReminderActionReceiver"
 ... I ReminderActionReceiver: DONE received for note 1
 ```
 
 Снаружи ресивер недоступен, потому что `android:exported="false"`:
 
-```bash
-$ adb shell am broadcast -n edu.androidsec.notes/.reminder.ReminderActionReceiver \
-    -a edu.androidsec.notes.action.DONE --el edu.androidsec.notes.extra.NOTE_ID 1
+```powershell
+adb shell am broadcast -n edu.androidsec.notes/.reminder.ReminderActionReceiver -a edu.androidsec.notes.action.DONE --el edu.androidsec.notes.extra.NOTE_ID 1
 Broadcasting: Intent { act=edu.androidsec.notes.action.DONE ... cmp=edu.androidsec.notes/.reminder.ReminderActionReceiver ... }
 Broadcast completed: result=0
-$ adb logcat -d | grep ReminderActionReceiver
+adb logcat -d | Select-String -SimpleMatch "ReminderActionReceiver"
 <строк ReminderActionReceiver нет>
 ```
 
-```bash
-$ bash scripts/check.sh closed
+```powershell
+bash scripts/check.sh closed
 PASS  am broadcast (явный и в пакет): ресивер не вызывался
 ```
 
@@ -205,16 +205,16 @@ PASS  am broadcast (явный и в пакет): ресивер не вызыв
 «Поделиться файлом» пишет заметку в `cacheDir/exports/1.txt` и отдаёт её как `content://`
 через FileProvider с временным правом чтения только на этот URI:
 
-```bash
-$ adb shell dumpsys window | grep mCurrentFocus
+```powershell
+adb shell dumpsys window | Select-String -SimpleMatch "mCurrentFocus"
 mCurrentFocus=Window{... u0 com.android.intentresolver/com.android.intentresolver.ChooserActivityLauncher}
 ```
 
 В chooser виден один вложенный файл `1.txt` (MIME `text/plain`). Прямой доступ снаружи
 запрещён, так как провайдер не экспортирован:
 
-```bash
-$ adb shell content read --uri content://edu.androidsec.notes.files/exports/1.txt
+```powershell
+adb shell content read --uri content://edu.androidsec.notes.files/exports/1.txt
 Error while accessing provider:edu.androidsec.notes.files
 java.lang.SecurityException: Permission Denial: opening provider
 androidx.core.content.FileProvider from (null) (pid=..., uid=2000)
@@ -229,8 +229,8 @@ that is not exported from UID ...
 Провайдер `content://edu.androidsec.notes.provider/notes` отдаёт только `_id` и `title` из Room
 и не поддерживает запись. Для shell (uid 2000) он закрыт:
 
-```bash
-$ adb shell content query --uri content://edu.androidsec.notes.provider/notes
+```powershell
+adb shell content query --uri content://edu.androidsec.notes.provider/notes
 Error while accessing provider:edu.androidsec.notes.provider
 java.lang.SecurityException: Permission Denial: opening provider
 edu.androidsec.notes.provider.TitlesProvider from (null) (pid=..., uid=2000) requires
@@ -262,8 +262,8 @@ edu.androidsec.notes.provider.TitlesProvider from ProcessRecord{...}
 Как собрать такого клиента — в следующем разделе. Провайдер защищён `android:permission`
 целиком (а не только `readPermission`), поэтому `insert`/`update`/`delete` тоже закрыты:
 
-```bash
-$ bash scripts/check.sh provider
+```powershell
+bash scripts/check.sh provider
 PASS  content query от shell отклонён (SecurityException)
 PASS  content insert отклонён
 PASS  content delete отклонён
@@ -272,8 +272,8 @@ PASS  content delete отклонён
 
 ### Итоговый прогон
 
-```bash
-$ bash scripts/check.sh all
+```powershell
+bash scripts/check.sh all
 ...
 ИТОГО: PASS=18 FAIL=0
 ```
@@ -312,8 +312,8 @@ $ bash scripts/check.sh all
 
 ### Публикация
 
-```bash
-$ curl -s -D - -o NUL https://jeywoods.github.io/.well-known/assetlinks.json
+```powershell
+curl.exe -s -D - -o NUL https://jeywoods.github.io/.well-known/assetlinks.json
 HTTP/1.1 200 OK
 Content-Length: 328
 Content-Type: application/json; charset=utf-8
@@ -322,8 +322,8 @@ Last-Modified: Fri, 04 Dec 2026 14:07:06 GMT
 
 ### Верификация на устройстве
 
-```bash
-$ adb shell pm get-app-links edu.androidsec.notes
+```powershell
+adb shell pm get-app-links edu.androidsec.notes
   edu.androidsec.notes:
     ID: 983fc8e5-2652-4dc6-8304-db16e094b4bc
     Signatures: [9A:3C:CF:53:4D:7F:7C:F3:FD:1F:C1:0D:4E:BE:12:C7:6D:93:0D:72:A3:A0:2C:C9:1D:B4:F9:CE:84:95:0E:50]
@@ -333,9 +333,8 @@ $ adb shell pm get-app-links edu.androidsec.notes
 
 ### Проверка ссылки
 
-```bash
-$ adb shell am start -W -a android.intent.action.VIEW \
-    -c android.intent.category.BROWSABLE -d https://jeywoods.github.io/note/1
+```powershell
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://jeywoods.github.io/note/1"
 Starting: Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE] dat=https://jeywoods.github.io/... }
 Status: ok
 LaunchState: COLD
@@ -368,19 +367,45 @@ Activity: edu.androidsec.notes/.MainActivity
 
 По умолчанию оба модуля подписываются debug-ключом Android Studio
 (`~/.android/debug.keystore`), поэтому у вас клиент видит заголовки. Преподаватель соберёт
-тот же модуль своим ключом и должен увидеть `SecurityException`. Проверьте это сами:
+тот же модуль своим ключом и должен увидеть `SecurityException`. Проверьте это сами.
 
-```bash
-keytool -genkeypair -keystore other.jks -storepass other123 -keypass other123 -alias other -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Other, O=Test, C=RU"
-./gradlew :client:assembleDebug -Psigning.storeFile=/абсолютный/путь/other.jks -Psigning.storePassword=other123 -Psigning.keyAlias=other -Psigning.keyPassword=other123
+В PowerShell `-P`-аргументы нужно заключать в кавычки, иначе он разбивает их на отдельные
+задачи и Gradle видит `.storeFile=...` вместо project property. Если `other.jks` уже лежит
+в корне проекта (файл в `.gitignore`):
+
+```powershell
+.\gradlew.bat ":client:assembleDebug" "-Psigning.storeFile=other.jks" "-Psigning.storePassword=other123" "-Psigning.keyAlias=other" "-Psigning.keyPassword=other123"
 adb uninstall edu.androidsec.notes.client
-adb install client/build/outputs/apk/debug/client-debug.apk
+adb install client\build\outputs\apk\debug\client-debug.apk
+adb shell am start -n edu.androidsec.notes.client/.MainActivity
 ```
+
+Если `other.jks` ещё нет, создайте его (пароли и alias из команд ниже) и повторите сборку:
+
+```powershell
+keytool -genkeypair -keystore other.jks -storepass other123 -keypass other123 -alias other -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Other, O=Test, C=RU"
+```
+
+Если `keytool` не найден в `PATH`, используйте путь из Android Studio:
+`& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" ...`.
+
+Клиент должен показать, что разрешение `READ_NOTES` не выдано, подпись не совпадает с
+«Заметками», а запрос заголовков завершается `SecurityException`/`Permission Denial`.
 
 Вместо `-P` можно положить те же четыре параметра в `client/signing.properties`
 (файл в `.gitignore`). Удалять установленный клиент перед установкой обязательно: подпись
-изменилась, а обновление поверх старой подписи система не разрешает. Чтобы вернуть
-debug-подпись — собрать без параметров и снова `uninstall` + `install`.
+изменилась, а обновление поверх старой подписи система не разрешает.
+
+Вернуть обычный debug-ключ:
+
+```powershell
+.\gradlew.bat ":client:assembleDebug"
+adb uninstall edu.androidsec.notes.client
+adb install client\build\outputs\apk\debug\client-debug.apk
+adb shell am start -n edu.androidsec.notes.client/.MainActivity
+```
+
+После этого клиент снова видит список заголовков.
 
 ## Флоу работы
 
