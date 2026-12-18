@@ -21,7 +21,6 @@ import edu.androidsec.notes.appContainer
 class ReminderActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        // Даже закрытый ресивер получает недоверенный интент: проверяем действие и extras.
         if (intent.action != ACTION_DONE) return
         val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1L)
         if (noteId <= 0L) return

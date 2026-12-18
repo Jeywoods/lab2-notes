@@ -15,7 +15,6 @@ class NotesApp : Application() {
         createReminderChannel()
     }
 
-    /** Канал уведомлений создаётся один раз при старте; id канала фиксирован заданием. */
     private fun createReminderChannel() {
         val channel = NotificationChannel(
             ReminderScheduler.CHANNEL_ID,
@@ -28,6 +27,5 @@ class NotesApp : Application() {
     }
 }
 
-/** Доступ к контейнеру из Activity, ресивера и провайдера. */
 val android.content.Context.appContainer: AppContainer
     get() = (applicationContext as NotesApp).container

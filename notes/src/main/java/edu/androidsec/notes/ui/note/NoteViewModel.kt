@@ -65,8 +65,6 @@ class NoteViewModel(
         viewModelScope.launch {
             val note = repository.get(noteId)
             if (note == null) {
-                // Заметки с таким id нет (например, deep link на удалённую заметку): не открываем
-                // пустой редактор, иначе «Сохранить» создаст запись с чужим id.
                 _uiState.update { it.copy(isLoading = false, notFound = true) }
                 return@launch
             }
@@ -104,7 +102,6 @@ class NoteViewModel(
         }
     }
 
-    /** Выбор фото вернул `content://`-URI: копируем файл к себе, право на чтение URI временное. */
     fun onPhotoPicked(uri: Uri) {
         viewModelScope.launch {
             runCatching { photoStore.copyToPrivateStorage(uri) }
@@ -118,7 +115,6 @@ class NoteViewModel(
 
     fun removePhoto() = _uiState.update { it.copy(photoPath = null) }
 
-    /** Вызывается экраном, когда разрешение на уведомления уже получено. */
     fun scheduleReminder() {
         val state = _uiState.value
         if (state.isNew) return

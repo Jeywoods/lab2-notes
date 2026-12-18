@@ -40,11 +40,9 @@ object NoteDeepLink {
     const val SCHEME = "notes"
     const val HOST = "note"
 
-    /** Домен App Link: должен совпадать с `android:host` и с `assetlinks.json`. */
     const val WEB_HOST = "jeywoods.github.io"
     private const val WEB_PATH = "note"
 
-    /** Ссылка на заметку в фиксированном формате `notes://note/<id>`. */
     fun uriFor(noteId: Long): Uri = "$SCHEME://$HOST/$noteId".toUri()
 
     fun parse(intent: Intent?): IncomingNote {
@@ -55,25 +53,20 @@ object NoteDeepLink {
         val host = data.host?.lowercase() ?: return IncomingNote.None
 
         val idPart = when {
-            // Кастомная схема: notes://note/<id> — ровно один сегмент пути.
             scheme == SCHEME && host == HOST -> {
                 val segments = data.pathSegments
                 if (segments.size != 1) return IncomingNote.Invalid
                 segments[0]
             }
-            // App Link: https://jeywoods.github.io/note/<id> — сегменты note и id.
             scheme == "https" && host == WEB_HOST -> {
                 val segments = data.pathSegments
-                // Это обычная страница сайта, а не ссылка на заметку.
                 if (segments.firstOrNull() != WEB_PATH) return IncomingNote.None
                 if (segments.size != 2) return IncomingNote.Invalid
                 segments[1]
             }
-            // Чужая ссылка (другая схема/хост) — обычный запуск.
             else -> return IncomingNote.None
         }
 
-        // Положительный Long. Всё остальное — недоверенный ввод.
         val id = idPart.toLongOrNull()
         return if (id != null && id > 0L) IncomingNote.Open(id) else IncomingNote.Invalid
     }
