@@ -1,6 +1,7 @@
 package edu.androidsec.notes.reminder
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -17,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +35,7 @@ import edu.androidsec.notes.R
  * Возвращает лямбду «запросить разрешение и, если оно есть, выполнить [onGranted]».
  * Разрешение запрашивается только по нажатию кнопки «Напомнить», а не при старте.
  */
+@SuppressLint("InlinedApi")
 @Composable
 fun rememberNotificationPermission(onGranted: () -> Unit): () -> Unit {
     val context = LocalContext.current
@@ -52,10 +53,8 @@ fun rememberNotificationPermission(onGranted: () -> Unit): () -> Unit {
         if (granted) {
             onGranted()
         } else if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
-            // Первый отказ: система ещё разрешит спросить — просто сообщаем, что приложение работает.
             Toast.makeText(context, R.string.permission_denied_toast, Toast.LENGTH_LONG).show()
         } else {
-            // Повторный отказ («больше не спрашивать»): системный диалог больше не покажется.
             showSettings = true
         }
     }
@@ -67,21 +66,17 @@ fun rememberNotificationPermission(onGranted: () -> Unit): () -> Unit {
 
     val request: () -> Unit = {
         when {
-            // До Android 13 разрешения POST_NOTIFICATIONS не существует.
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> onGranted()
 
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED ->
                 onGranted()
 
-            // Уже спрашивали и система больше не показывает диалог — только настройки.
             hasRequested && activity != null &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) ->
                 showSettings = true
 
-            // Уже объясняли, а система всё ещё разрешает спросить, — сразу запрос.
             hasRequested -> launchRequest()
 
-            // Первый запрос: сначала объясняем, зачем нужно разрешение.
             else -> showRationale = true
         }
     }
@@ -128,7 +123,6 @@ fun rememberNotificationPermission(onGranted: () -> Unit): () -> Unit {
     return request
 }
 
-/** Есть ли у приложения право показывать уведомления (до API 33 — всегда). */
 fun Context.hasNotificationPermission(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==

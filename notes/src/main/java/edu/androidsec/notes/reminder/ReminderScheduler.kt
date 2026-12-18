@@ -1,5 +1,6 @@
 package edu.androidsec.notes.reminder
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Планировщик напоминаний. Для лабораторной достаточно задержки в корутине уровня процесса:
@@ -44,7 +46,7 @@ class ReminderScheduler(
         synchronized(jobs) {
             jobs.remove(noteId)?.cancel()
             jobs[noteId] = scope.launch {
-                delay(delayMillis)
+                delay(delayMillis.milliseconds)
                 showNotification(noteId, text)
             }
         }
@@ -54,13 +56,13 @@ class ReminderScheduler(
         synchronized(jobs) { jobs.remove(noteId)?.cancel() }
     }
 
+    @SuppressLint("MissingPermission")
     private fun showNotification(noteId: Long, title: String) {
         if (!context.hasNotificationPermission()) {
             Log.w(TAG, "POST_NOTIFICATIONS not granted, reminder for note $noteId dropped")
             return
         }
 
-        // Явный интент на свою Activity + immutable: получатель не подменит компонент/extras.
         val contentIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = NoteDeepLink.uriFor(noteId)
@@ -72,7 +74,6 @@ class ReminderScheduler(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        // Кнопка «Готово»: явный broadcast на свой ресивер, тоже immutable.
         val doneIntent = Intent(context, ReminderActionReceiver::class.java).apply {
             action = ReminderActionReceiver.ACTION_DONE
             putExtra(ReminderActionReceiver.EXTRA_NOTE_ID, noteId)
@@ -103,7 +104,6 @@ class ReminderScheduler(
 
     companion object {
         const val TAG = "ReminderScheduler"
-        /** Id канала фиксирован заданием. */
         const val CHANNEL_ID = "reminders"
         const val DEFAULT_DELAY_MILLIS = 10_000L
     }
