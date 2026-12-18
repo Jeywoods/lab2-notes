@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.android.junit)
 }
 
 android {
@@ -59,6 +60,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.platform.launcher)
-    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.androidx.test.runner)
 }

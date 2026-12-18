@@ -1,7 +1,6 @@
 package edu.androidsec.notes.data
 
 import androidx.room.Room
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import edu.androidsec.notes.data.db.NoteDao
 import edu.androidsec.notes.data.db.NoteEntity
@@ -10,35 +9,34 @@ import edu.androidsec.notes.domain.likePattern
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
 
 /**
  * Тесты Room-запросов поиска: % _ и \ ищутся буквально, сортировки дают фиксированный порядок.
  * Запуск: `./gradlew :notes:connectedDebugAndroidTest` (нужен эмулятор или устройство).
  */
-@RunWith(AndroidJUnit4::class)
 class NoteSearchTest {
 
     private lateinit var db: NotesDatabase
     private lateinit var dao: NoteDao
 
-    @Before
+    @BeforeEach
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, NotesDatabase::class.java).build()
         dao = db.noteDao()
     }
 
-    @After
+    @AfterEach
     fun tearDown() {
         db.close()
     }
 
-    /** % из запроса — обычный символ, а не шаблон LIKE. */
+    @DisplayName("% в запросе ищется буквально, а не как шаблон LIKE")
     @Test
     fun percentIsMatchedLiterally() = runBlocking {
         insert("50% off", updatedAt = 1)
@@ -47,7 +45,7 @@ class NoteSearchTest {
         assertEquals(listOf("50% off"), titles(dao.searchByUpdatedDesc(likePattern("50%"))))
     }
 
-    /** _ из запроса — обычный символ, а не «любой один символ». */
+    @DisplayName("_ в запросе ищется буквально, а не как любой один символ")
     @Test
     fun underscoreIsMatchedLiterally() = runBlocking {
         insert("a_b", updatedAt = 1)
@@ -56,7 +54,7 @@ class NoteSearchTest {
         assertEquals(listOf("a_b"), titles(dao.searchByUpdatedDesc(likePattern("a_b"))))
     }
 
-    /** \ из запроса ищется буквально и не ломает ESCAPE. */
+    @DisplayName("\\ в запросе ищется буквально и не ломает ESCAPE")
     @Test
     fun backslashIsMatchedLiterally() = runBlocking {
         insert("back\\slash", updatedAt = 1)
@@ -65,6 +63,7 @@ class NoteSearchTest {
         assertEquals(listOf("back\\slash"), titles(dao.searchByUpdatedDesc(likePattern("\\"))))
     }
 
+    @DisplayName("Поиск проверяет и заголовок, и текст заметки")
     @Test
     fun bodyIsSearchedAsWellAsTitle() = runBlocking {
         insert("title one", body = "needle", updatedAt = 1)
@@ -77,6 +76,7 @@ class NoteSearchTest {
         )
     }
 
+    @DisplayName("Сортировка по заголовку идёт по алфавиту")
     @Test
     fun sortByTitleOrdersAlphabetically() = runBlocking {
         insert("beta", updatedAt = 2)
@@ -86,6 +86,7 @@ class NoteSearchTest {
         assertEquals(listOf("alpha", "beta", "gamma"), titles(dao.searchByTitle(likePattern("a"))))
     }
 
+    @DisplayName("Сортировка по дате изменения: новые сверху")
     @Test
     fun sortByUpdatedAtDescendingPutsNewestFirst() = runBlocking {
         insert("old", updatedAt = 1)
@@ -95,6 +96,7 @@ class NoteSearchTest {
         assertEquals(listOf("new", "mid", "old"), titles(dao.searchByUpdatedDesc(likePattern(""))))
     }
 
+    @DisplayName("Сортировка по дате изменения: старые сверху")
     @Test
     fun sortByUpdatedAtAscendingPutsOldestFirst() = runBlocking {
         insert("old", updatedAt = 1)
