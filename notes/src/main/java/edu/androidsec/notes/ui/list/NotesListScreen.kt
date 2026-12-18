@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.androidsec.notes.R
 import edu.androidsec.notes.appContainer
+import edu.androidsec.notes.deletion.PendingDelete
 import edu.androidsec.notes.domain.Note
 import edu.androidsec.notes.ui.components.DeleteSnackbar
 import edu.androidsec.notes.ui.navigation.NoteRoute
@@ -46,7 +47,9 @@ import edu.androidsec.notes.ui.navigation.NoteRoute
 @Composable
 fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
     val container = LocalContext.current.appContainer
-    val viewModel: NotesListViewModel = viewModel { NotesListViewModel(container.notesRepository) }
+    val viewModel: NotesListViewModel = viewModel {
+        NotesListViewModel(container.notesRepository, container.deleteNoteScheduler)
+    }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
 
@@ -65,7 +68,7 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
 @Composable
 private fun NotesListContent(
     notes: List<Note>?,
-    pendingDelete: Long?,
+    pendingDelete: PendingDelete?,
     onUndoDelete: () -> Unit,
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
@@ -73,7 +76,7 @@ private fun NotesListContent(
     onSearch: () -> Unit,
 ) {
     Scaffold(
-        snackbarHost = { DeleteSnackbar(pendingId = pendingDelete, onUndo = onUndoDelete) },
+        snackbarHost = { DeleteSnackbar(pending = pendingDelete, onUndo = onUndoDelete) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.list_title)) },
@@ -155,7 +158,6 @@ internal fun NoteRow(note: Note, onClick: () -> Unit, onDelete: (() -> Unit)? = 
                         )
                     }
                 }
-                // Текст секретной заметки в общем списке не показываем.
                 if (note.body.isNotBlank() && !note.isSecret) {
                     Text(
                         text = note.body,

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import edu.androidsec.notes.R
 import edu.androidsec.notes.data.NotesRepository
+import edu.androidsec.notes.deletion.DeleteNoteScheduler
 import edu.androidsec.notes.domain.DELETE_UNDO_TIMEOUT_MILLIS
 import edu.androidsec.notes.domain.InvalidNoteException
 import edu.androidsec.notes.domain.Note
@@ -23,20 +24,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Всё, что экран заметки рисует. `noteId == 0` — новая, ещё не сохранённая заметка. */
 data class NoteUiState(
     val noteId: Long,
     val isLoading: Boolean = true,
-    /** Начальные значения для полей ввода: загружаются один раз. */
     val title: String = "",
     val body: String = "",
-    /** Теги через пробел — так же, как их вводит пользователь. */
     val tags: String = "",
     val photoPath: String? = null,
-    /** Секретная заметка: FLAG_SECURE, без текста в списке, без заголовка в напоминании. */
     val isSecret: Boolean = false,
-    /** Заметки с таким id нет (удалена или deep link на несуществующий id). */
     val notFound: Boolean = false,
 ) {
     val isNew: Boolean get() = noteId == 0L
@@ -62,6 +60,7 @@ class NoteViewModel(
     private val repository: NotesRepository,
     private val photoStore: PhotoStore,
     private val reminderScheduler: ReminderScheduler,
+    private val deleteNoteScheduler: DeleteNoteScheduler,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NoteUiState(noteId = noteId))
@@ -69,11 +68,6 @@ class NoteViewModel(
 
     private val _events = Channel<NoteEvent>(Channel.BUFFERED)
     val events: Flow<NoteEvent> = _events.receiveAsFlow()
-
-    private val _pendingDelete = MutableStateFlow<Long?>(null)
-
-    /** id заметки, которая ждёт удаления; `null` — удалять нечего. */
-    val pendingDelete: StateFlow<Long?> = _pendingDelete.asStateFlow()
 
     private var deleteJob: Job? = null
 
@@ -89,8 +83,6 @@ class NoteViewModel(
         viewModelScope.launch {
             val note = repository.get(noteId)
             if (note == null) {
-                // Заметки с таким id нет (например, deep link на удалённую заметку): не открываем
-                // пустой редактор, иначе «Сохранить» создаст запись с чужим id.
                 _uiState.update { it.copy(isLoading = false, notFound = true) }
                 return@launch
             }
@@ -128,25 +120,24 @@ class NoteViewModel(
             return
         }
 
-        // База не трогается 5 секунд: «Отменить» просто отменяет корутину, а смерть процесса
-        // оставляет заметку целой — недоудалённого состояния не бывает.
-        _pendingDelete.value = state.noteId
+        if (deleteNoteScheduler.pendingDelete.value != null) return
+
+        deleteNoteScheduler.schedule(state.noteId)
         deleteJob = viewModelScope.launch {
-            delay(DELETE_UNDO_TIMEOUT_MILLIS)
-            repository.delete(state.noteId)
-            _pendingDelete.value = null
+            delay(DELETE_UNDO_TIMEOUT_MILLIS.milliseconds)
             _events.send(NoteEvent.Message(R.string.note_deleted))
             _events.send(NoteEvent.Close)
         }
     }
 
     fun undoDelete() {
+        val pending = deleteNoteScheduler.pendingDelete.value ?: return
+        if (pending.noteId != _uiState.value.noteId) return
+        deleteNoteScheduler.cancel(pending.noteId)
         deleteJob?.cancel()
         deleteJob = null
-        _pendingDelete.value = null
     }
 
-    /** Выбор фото вернул `content://`-URI: копируем файл к себе, право на чтение URI временное. */
     fun onPhotoPicked(uri: Uri) {
         viewModelScope.launch {
             runCatching { photoStore.copyToPrivateStorage(uri) }
@@ -162,11 +153,9 @@ class NoteViewModel(
 
     fun onSecretChange(value: Boolean) = _uiState.update { it.copy(isSecret = value) }
 
-    /** Вызывается экраном, когда разрешение на уведомления уже получено. */
     fun scheduleReminder(title: String) {
         val state = _uiState.value
         if (state.isNew) return
-        // У секретной заметки заголовок в уведомление не попадает.
         reminderScheduler.schedule(state.noteId, if (state.isSecret) "" else title)
         _events.trySend(NoteEvent.Message(R.string.reminder_scheduled))
     }

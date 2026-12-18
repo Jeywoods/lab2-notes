@@ -3,52 +3,40 @@ package edu.androidsec.notes.ui.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import edu.androidsec.notes.data.NotesRepository
-import edu.androidsec.notes.domain.DELETE_UNDO_TIMEOUT_MILLIS
+import edu.androidsec.notes.deletion.DeleteNoteScheduler
+import edu.androidsec.notes.deletion.PendingDelete
 import edu.androidsec.notes.domain.Note
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+
+private const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L
 
 class NotesListViewModel(
     private val repository: NotesRepository,
+    private val deleteNoteScheduler: DeleteNoteScheduler,
 ) : ViewModel() {
 
-    /** Список заметок из Room; `null` — список ещё загружается. */
     val notes: StateFlow<List<Note>?> = repository.observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS),
+            initialValue = null,
+        )
 
-    private val _pendingDelete = MutableStateFlow<Long?>(null)
-
-    /** id заметки, которая ждёт удаления; `null` — снекбар можно закрывать. */
-    val pendingDelete: StateFlow<Long?> = _pendingDelete.asStateFlow()
-
-    private var deleteJob: Job? = null
+    val pendingDelete: StateFlow<PendingDelete?> = deleteNoteScheduler.pendingDelete
 
     fun delete(id: Long) {
-        // Предыдущую отложенную заметку удаляем сразу: её снекбар уже заменён новым,
-        // и «Отменить» теперь относится к другой заметке.
-        deleteJob?.cancel()
-        val previous = _pendingDelete.value
-        if (previous != null && previous != id) {
-            viewModelScope.launch { repository.delete(previous) }
+        val pending = deleteNoteScheduler.pendingDelete.value
+        if (pending?.noteId == id) return
+        if (pending != null) {
+            deleteNoteScheduler.schedule(pending.noteId, delayMillis = 0)
         }
-
-        _pendingDelete.value = id
-        deleteJob = viewModelScope.launch {
-            delay(DELETE_UNDO_TIMEOUT_MILLIS)
-            repository.delete(id)
-            if (_pendingDelete.value == id) _pendingDelete.value = null
-        }
+        deleteNoteScheduler.schedule(id)
     }
 
     fun undoDelete() {
-        deleteJob?.cancel()
-        deleteJob = null
-        _pendingDelete.value = null
+        val pending = deleteNoteScheduler.pendingDelete.value ?: return
+        deleteNoteScheduler.cancel(pending.noteId)
     }
 }

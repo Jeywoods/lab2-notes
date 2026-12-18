@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.androidsec.notes.R
 import edu.androidsec.notes.appContainer
+import edu.androidsec.notes.deletion.PendingDelete
 import edu.androidsec.notes.domain.NoteRules
 import edu.androidsec.notes.photo.PhotoStore
 import edu.androidsec.notes.photo.rememberPhotoPicker
@@ -71,10 +72,16 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
     val viewModel: NoteViewModel = viewModel(key = "note-$noteId") {
-        NoteViewModel(noteId, container.notesRepository, container.photoStore, container.reminderScheduler)
+        NoteViewModel(
+            noteId,
+            container.notesRepository,
+            container.photoStore,
+            container.reminderScheduler,
+            container.deleteNoteScheduler,
+        )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
+    val pending by container.deleteNoteScheduler.pendingDelete.collectAsStateWithLifecycle()
 
     // Секретную заметку нельзя ни заскриншотить, ни увидеть в списке недавних;
     // у обычных заметок флаг снимается.
@@ -125,7 +132,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         titleState = titleState,
         bodyState = bodyState,
         tagsState = tagsState,
-        pendingDelete = pendingDelete,
+        pendingDelete = pending?.takeIf { it.noteId == state.noteId },
         onUndoDelete = viewModel::undoDelete,
         onSecretChange = viewModel::onSecretChange,
         onCopyText = {
@@ -163,7 +170,7 @@ private fun NoteContent(
     titleState: TextFieldState,
     bodyState: TextFieldState,
     tagsState: TextFieldState,
-    pendingDelete: Long?,
+    pendingDelete: PendingDelete?,
     onUndoDelete: () -> Unit,
     onSecretChange: (Boolean) -> Unit,
     onCopyText: () -> Unit,
@@ -213,7 +220,7 @@ private fun NoteContent(
     }
 
     Scaffold(
-        snackbarHost = { DeleteSnackbar(pendingId = pendingDelete, onUndo = onUndoDelete) },
+        snackbarHost = { DeleteSnackbar(pending = pendingDelete, onUndo = onUndoDelete) },
         topBar = {
             TopAppBar(
                 title = {

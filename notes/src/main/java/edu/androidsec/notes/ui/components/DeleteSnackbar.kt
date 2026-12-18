@@ -30,33 +30,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import edu.androidsec.notes.R
+import edu.androidsec.notes.deletion.PendingDelete
 import edu.androidsec.notes.domain.DELETE_UNDO_TIMEOUT_MILLIS
 import kotlin.math.ceil
 
-/**
- * Снекбар отложенного удаления: кольцо показывает, сколько осталось до удаления,
- * цифра внутри — те же секунды. Видимость привязана к id ожидающей заметки,
- * поэтому удаление второй заметки перезапускает кольцо.
- */
 @Composable
-fun DeleteSnackbar(pendingId: Long?, onUndo: () -> Unit) {
-    var progress by remember(pendingId) { mutableStateOf(1f) }
+fun DeleteSnackbar(pending: PendingDelete?, onUndo: () -> Unit) {
+    var progress by remember(pending) { mutableStateOf(pending.remainingFraction()) }
 
-    // Считаем по реальным часам, а не через Animatable: при отключённых системных
-    // анимациях Animatable завершается мгновенно и кольцо сразу показывает 0.
-    LaunchedEffect(pendingId) {
-        if (pendingId == null) return@LaunchedEffect
-        val start = SystemClock.elapsedRealtime()
+    LaunchedEffect(pending) {
+        if (pending == null) return@LaunchedEffect
         while (true) {
-            val left = 1f - (SystemClock.elapsedRealtime() - start) / DELETE_UNDO_TIMEOUT_MILLIS.toFloat()
-            progress = left.coerceAtLeast(0f)
+            progress = pending.remainingFraction()
             if (progress == 0f) break
             withFrameNanos { }
         }
     }
 
     AnimatedVisibility(
-        visible = pendingId != null,
+        visible = pending != null,
         enter = fadeIn() + slideInVertically { it },
         exit = fadeOut() + slideOutVertically { it },
     ) {
@@ -84,6 +76,14 @@ fun DeleteSnackbar(pendingId: Long?, onUndo: () -> Unit) {
         }
     }
 }
+
+private fun PendingDelete?.remainingFraction(): Float =
+    if (this == null) {
+        1f
+    } else {
+        ((deadlineElapsedRealtime - SystemClock.elapsedRealtime()) / DELETE_UNDO_TIMEOUT_MILLIS.toFloat())
+            .coerceIn(0f, 1f)
+    }
 
 @Composable
 private fun CountdownRing(progress: Float) {
