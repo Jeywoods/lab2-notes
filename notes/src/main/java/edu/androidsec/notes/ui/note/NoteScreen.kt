@@ -1,5 +1,6 @@
 package edu.androidsec.notes.ui.note
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -67,6 +68,7 @@ import edu.androidsec.notes.share.CopyNote
 import edu.androidsec.notes.share.ShareNote
 import edu.androidsec.notes.ui.components.DeleteSnackbar
 
+@SuppressLint("LocalContextGetResourceValueCall")
 @Composable
 fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     val context = LocalContext.current
