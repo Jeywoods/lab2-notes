@@ -10,7 +10,6 @@ object NoteRules {
     const val TAGS_MAX_COUNT = 5
     const val TAG_MAX_LENGTH = 20
 
-    /** Тег: только a-z, 0-9 и дефис, 1–20 символов. */
     private val TAG = Regex("[a-z0-9-]{1,$TAG_MAX_LENGTH}")
     private val GAP = Regex("\\s+")
 
@@ -19,7 +18,6 @@ object NoteRules {
 
     fun isValidBody(body: CharSequence): Boolean = body.length <= BODY_MAX_LENGTH
 
-    /** Теги вводятся через пробел; пустая строка допустима — тегов нет. */
     fun isValidTags(raw: CharSequence): Boolean = isValidTags(parseTags(raw))
 
     fun isValidTags(tags: List<String>): Boolean =
@@ -42,6 +40,5 @@ object NoteRules {
 
 enum class NoteRuleViolation { TITLE_TOO_LONG, TITLE_MULTILINE, BODY_TOO_LONG, TOO_MANY_TAGS, INVALID_TAG }
 
-/** Заметка не прошла правила ввода: репозиторий отказывается её сохранять. */
 class InvalidNoteException(val violations: List<NoteRuleViolation>) :
     IllegalArgumentException("Note violates input rules: $violations")

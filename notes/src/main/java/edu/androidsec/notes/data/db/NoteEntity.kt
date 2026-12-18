@@ -13,10 +13,8 @@ data class NoteEntity(
     val body: String,
     @ColumnInfo(name = "photo_path") val photoPath: String?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
-    /** Теги через пробел: так они и вводятся в поле «Теги». */
     @ColumnInfo(name = "tags", defaultValue = "")
     val tags: String,
-    /** Секретная заметка; старые заметки получают false. */
     @ColumnInfo(name = "is_secret", defaultValue = "0")
     val isSecret: Boolean,
 )

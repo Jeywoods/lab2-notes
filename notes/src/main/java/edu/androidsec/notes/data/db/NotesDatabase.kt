@@ -15,14 +15,12 @@ abstract class NotesDatabase : RoomDatabase() {
     companion object {
         private const val NAME = "notes.db"
 
-        /** Теги появились в ЛР3: старые заметки получают пустой список тегов. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notes ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
             }
         }
 
-        /** Признак «секретная» добавлен в ЛР3; у старых заметок он false. */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notes ADD COLUMN is_secret INTEGER NOT NULL DEFAULT 0")

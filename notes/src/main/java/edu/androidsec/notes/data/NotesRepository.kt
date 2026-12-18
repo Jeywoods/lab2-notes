@@ -20,7 +20,6 @@ interface NotesRepository {
     suspend fun save(note: Note): Long
     suspend fun delete(id: Long)
 
-    /** Поиск по заголовку и тексту с фиксированной сортировкой. */
     fun search(query: String, sort: SearchSort): Flow<List<Note>>
 }
 
@@ -32,8 +31,6 @@ class RoomNotesRepository(private val dao: NoteDao) : NotesRepository {
     override suspend fun get(id: Long): Note? = dao.getById(id)?.toDomain()
 
     override suspend fun save(note: Note): Long {
-        // Вторая линия защиты: экран ограничивает ввод, но в репозиторий можно прийти
-        // и в обход него (старые данные, другой вызов). Некорректное не пишем.
         val violations = NoteRules.violations(note.title, note.body, note.tags)
         if (violations.isNotEmpty()) throw InvalidNoteException(violations)
         val stamped = note.copy(updatedAt = System.currentTimeMillis())

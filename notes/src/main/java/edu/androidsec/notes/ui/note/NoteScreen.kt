@@ -83,8 +83,6 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pending by container.deleteNoteScheduler.pendingDelete.collectAsStateWithLifecycle()
 
-    // Секретную заметку нельзя ни заскриншотить, ни увидеть в списке недавних;
-    // у обычных заметок флаг снимается.
     val activity = context.findActivity()
     DisposableEffect(state.isSecret) {
         val window = activity?.window
@@ -96,13 +94,11 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    // Поля ввода держим в TextFieldState: он переживает пересоздание Activity.
     val titleState = rememberTextFieldState()
     val bodyState = rememberTextFieldState()
     val tagsState = rememberTextFieldState()
     var seeded by rememberSaveable { mutableStateOf(false) }
 
-    // Загруженные значения кладём в поля один раз, иначе рекомпозиция затрёт набранный текст.
     LaunchedEffect(state.isLoading) {
         if (!state.isLoading && !state.notFound && !seeded) {
             titleState.setTextAndPlaceCursorAtEnd(state.title)
@@ -112,7 +108,6 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         }
     }
 
-    // Системные диалоги (разрешение, выбор фото) живут в UI; результат уходит во ViewModel.
     val requestNotificationPermission = rememberNotificationPermission(
         onGranted = { viewModel.scheduleReminder(titleState.text.toString()) },
     )
@@ -184,7 +179,6 @@ private fun NoteContent(
     onRemind: () -> Unit,
     onShare: () -> Unit,
 ) {
-    // Изменение, нарушившее правило, отклоняется целиком — и об этом надо сказать под полем.
     var titleRejected by remember { mutableStateOf(false) }
     var bodyRejected by remember { mutableStateOf(false) }
     var tagsRejected by remember { mutableStateOf(false) }
