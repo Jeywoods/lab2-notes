@@ -38,7 +38,6 @@ class TitlesProvider : ContentProvider() {
     ): Cursor? {
         if (matcher.match(uri) != NOTES) throw IllegalArgumentException("Unknown URI: $uri")
 
-        // Кто спрашивает — полезно видеть на защите и в logcat.
         Log.i(TAG, "query from uid=${Binder.getCallingUid()} package=${callingPackage ?: "unknown"}")
 
         val context = context ?: return null
@@ -60,7 +59,7 @@ class TitlesProvider : ContentProvider() {
     override fun getType(uri: Uri): String? =
         if (matcher.match(uri) == NOTES) "vnd.android.cursor.dir/vnd.$AUTHORITY.$PATH_NOTES" else null
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri? =
+    override fun insert(uri: Uri, values: ContentValues?): Uri =
         throw UnsupportedOperationException("TitlesProvider is read-only")
 
     override fun update(
