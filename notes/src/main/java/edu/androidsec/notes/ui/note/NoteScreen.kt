@@ -136,10 +136,11 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
         onUndoDelete = viewModel::undoDelete,
         onSecretChange = viewModel::onSecretChange,
         onCopyText = {
-            CopyNote.copySensitive(
+            CopyNote.copy(
                 context,
                 bodyState.text.toString(),
                 context.getString(R.string.note_field_body),
+                sensitive = state.isSecret,
             )
             Toast.makeText(context, R.string.note_copied, Toast.LENGTH_SHORT).show()
         },
